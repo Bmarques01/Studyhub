@@ -1,0 +1,60 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Criar conta · Studyhub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <script>try { if (localStorage.getItem('tema') === 'escuro') document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
+</head>
+<body>
+{# Como a tela de entrar: sem o menu (quem chega aqui ainda não tem conta) #}
+<main class="entrar">
+    <section class="card entrar-card">
+        <span class="logo"><span class="logo-prompt">&gt;</span> studyhub<span class="logo-cursor">_</span></span>
+
+        {% if invalido %}
+            <h1 class="rotulo">convite inválido</h1>
+            <p class="cadastro-texto">Este convite não existe, já foi usado ou venceu. Peça um link novo para quem te convidou.</p>
+            <a href="{% url 'entrar' %}" class="btn">já tenho conta</a>
+        {% else %}
+            <h1 class="rotulo">criar conta</h1>
+            <p class="cadastro-texto">Você foi convidada(o) para o Studyhub. A sua conta já começa com a grade de
+                Ciência da Computação (Unisinos), e só você vê o que guardar nela.</p>
+
+            <form method="post" class="form-conta">
+                {% csrf_token %}
+                <label>Usuário <span class="ajuda">(para entrar; sem espaços)</span>
+                    <input type="text" name="username" value="{{ form.username.value|default:'' }}"
+                           autocomplete="username" autocapitalize="none" maxlength="150" required autofocus>
+                </label>
+                {% if form.username.errors %}<div class="erro-form" role="alert">{{ form.username.errors }}</div>{% endif %}
+
+                <label>Como quer ser chamada(o) <span class="ajuda">(opcional, aparece na saudação)</span>
+                    <input type="text" name="first_name" value="{{ form.first_name.value|default:'' }}" maxlength="60">
+                </label>
+
+                <label>Senha
+                    <input type="password" name="password1" autocomplete="new-password" required>
+                    <span class="ajuda">{{ form.password1.help_text|safe }}</span>
+                </label>
+                {% if form.password1.errors %}<div class="erro-form" role="alert">{{ form.password1.errors }}</div>{% endif %}
+
+                <label>Senha de novo
+                    <input type="password" name="password2" autocomplete="new-password" required>
+                </label>
+                {% if form.password2.errors %}<div class="erro-form" role="alert">{{ form.password2.errors }}</div>{% endif %}
+                {% if form.non_field_errors %}<div class="erro-form" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+
+                <button type="submit" class="btn">criar conta</button>
+            </form>
+        {% endif %}
+    </section>
+</main>
+</body>
+</html>

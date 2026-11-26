@@ -1,0 +1,53 @@
+/* ===== Convites ===== (só variáveis do base.css: igual no claro e no escuro) */
+.convites { display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+
+.convites-topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.convites-topo .rotulo { font-size: 1.4rem; }
+.convites-topo .form-linha { flex: 1; max-width: 420px; }
+.convites-ajuda { font-size: 0.9rem; color: var(--texto-suave); }
+
+.lista-convites { list-style: none; }
+
+.convite {
+    display: grid;
+    grid-template-columns: minmax(140px, 200px) 1fr auto;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 14px 0;
+    border-bottom: 1px dashed var(--rosa-bebe);
+}
+
+.convite:first-child { padding-top: 0; }
+.convite:last-child { border-bottom: none; padding-bottom: 0; }
+
+.convite-quem { display: flex; flex-direction: column; min-width: 0; }
+.convite-quem strong { overflow-wrap: anywhere; }
+.convite-quem small, .convite-validade { font-size: 0.78rem; color: var(--texto-suave); }
+
+.convite-link { display: flex; gap: 8px; min-width: 0; }
+.convite-link input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--fonte-mono);
+    font-size: 0.78rem;
+    background: var(--branco);
+}
+
+/* a validade fica embaixo do link, na mesma coluna */
+.convite-validade { grid-column: 2; }
+
+.convite .etiqueta { justify-self: start; }
+.convite-usado { background: var(--fundo-lilas); color: var(--sucesso); }
+.convite-vencido { background: var(--fundo-neutro); color: var(--texto-suave); }
+
+@media (max-width: 700px) {
+    .convite { grid-template-columns: 1fr auto; }
+    .convite-link, .convite-validade, .convite .etiqueta { grid-column: 1 / -1; }
+}

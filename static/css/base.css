@@ -765,6 +765,10 @@ input[type="color"] {
 
 .erro-form ul { list-style: none; }
 
+/* cadastro pelo convite: o texto de explicação */
+.cadastro-texto { font-size: 0.9rem; color: var(--texto-suave); line-height: 1.5; }
+.entrar-card > .btn { align-self: flex-start; }
+
 /* Eventos no escuro: prova rosa, trabalho azul-lavanda, entrega âmbar (validadas no fundo #2a0c30) */
 [data-tema="escuro"] .marca.tipo-prova { background: #e83aa8; }
 [data-tema="escuro"] .marca.tipo-trabalho { background: #5c86ff; }

@@ -74,6 +74,7 @@
             <div class="usuaria-texto">
                 <strong>{{ nome }}</strong>
                 <a href="{% url 'trocar_senha' %}">trocar senha</a>
+                {% if user.is_superuser %}<a href="{% url 'convites' %}">convites</a>{% endif %}
             </div>
             <button type="button" class="btn-icone" data-trocar-tema title="Modo escuro" aria-label="Modo escuro" aria-pressed="false">
                 <span data-icone-lua>{% include "componentes/icone.html" with nome="lua" %}</span>

@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'questoes',
     'ia',
     'desempenho',
+    'contas',
 ]
 
 MIDDLEWARE = [

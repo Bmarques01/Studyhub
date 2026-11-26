@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Convites{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'contas/contas.css' %}">
+{% endblock %}
+
+{% block conteudo %}
+<div class="convites">
+    <div class="convites-topo">
+        <h1 class="rotulo">convites</h1>
+        <form method="post" class="form-linha">
+            {% csrf_token %}
+            <input type="text" name="para" placeholder="Para quem? (opcional)" maxlength="60" aria-label="Para quem">
+            <button class="btn">+ convite</button>
+        </form>
+    </div>
+    <p class="convites-ajuda">
+        Cada link cria <strong>uma</strong> conta e vale por {{ validade }} dias. A conta nova começa com a grade de
+        Ciência da Computação e não vê nada seu.
+    </p>
+
+    <section class="card">
+        {% if convites %}
+            <ul class="lista-convites">
+                {% for c in convites %}
+                    <li id="convite-{{ c.id }}" class="convite">
+                        <div class="convite-quem">
+                            <strong>{{ c.para|default:"sem nome" }}</strong>
+                            <small>criado em {{ c.criado_em|date:"d/m/Y H:i" }}</small>
+                        </div>
+                        {% if c.usado %}
+                            <span class="etiqueta convite-usado">✓ usado por {{ c.usado_por.username|default:"conta excluída" }}
+                                em {{ c.usado_em|date:"d/m" }}</span>
+                        {% elif c.vencido %}
+                            <span class="etiqueta convite-vencido">vencido em {{ c.expira_em|date:"d/m" }}</span>
+                        {% else %}
+                            <div class="convite-link">
+                                <input type="text" value="{{ c.link }}" readonly aria-label="Link do convite" data-link>
+                                <button type="button" class="btn" data-copiar>copiar</button>
+                            </div>
+                            <small class="convite-validade">vale até {{ c.expira_em|date:"d/m H:i" }}</small>
+                        {% endif %}
+                        {% if not c.usado %}
+                            <form method="post" action="{% url 'cancelar_convite' c.id %}">
+                                {% csrf_token %}
+                                <button class="btn-texto">{% if c.vencido %}apagar{% else %}cancelar{% endif %}</button>
+                            </form>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="vazio-card">Nenhum convite ainda. Crie um acima e mande o link.</p>
+        {% endif %}
+    </section>
+</div>
+
+<script>
+// "copiar": põe o link na área de transferência (se o navegador não deixar, o link fica selecionado)
+document.querySelectorAll('[data-copiar]').forEach(function (botao) {
+    botao.addEventListener('click', function () {
+        var campo = botao.parentElement.querySelector('[data-link]');
+        campo.select();
+        navigator.clipboard.writeText(campo.value).then(function () {
+            botao.textContent = 'copiado!';
+            setTimeout(function () { botao.textContent = 'copiar'; }, 2000);
+        }).catch(function () {});
+    });
+});
+</script>
+{% endblock %}
