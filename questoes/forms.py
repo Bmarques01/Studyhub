@@ -1,5 +1,6 @@
 from django import forms
 
+from config.donos import SoDoUsuario
 from estudos.models import Disciplina, Topico
 
 from .importacao import MAX_ALTERNATIVAS
@@ -15,7 +16,7 @@ def conferir_topico(dados):
         raise forms.ValidationError('O tópico escolhido não é dessa disciplina.')
 
 
-class QuestaoForm(forms.Form):
+class QuestaoForm(SoDoUsuario, forms.Form):
     """Escrever (ou editar) uma questão. As alternativas chegam como uma lista de campos
     "alternativa" (na ordem A, B, C...) e "correta" diz qual posição é a certa."""
 
@@ -55,7 +56,7 @@ class QuestaoForm(forms.Form):
         return dados
 
 
-class ImportarForm(forms.Form):
+class ImportarForm(SoDoUsuario, forms.Form):
     """Colar (ou enviar num arquivo .txt) várias questões no formato de importacao.py."""
 
     disciplina = forms.ModelChoiceField(queryset=Disciplina.objects.all(),
@@ -86,7 +87,7 @@ class ImportarForm(forms.Form):
         return dados
 
 
-class QuestionarioForm(forms.Form):
+class QuestionarioForm(SoDoUsuario, forms.Form):
     """Começar um questionário: da disciplina inteira ou de alguns tópicos dela.
     Nenhum tópico marcado = todas as questões da disciplina."""
 
@@ -112,7 +113,7 @@ class AnotarErroForm(forms.Form):
     anotacao = forms.CharField(max_length=5000, required=False)
 
 
-class ErroDeForaForm(forms.Form):
+class ErroDeForaForm(SoDoUsuario, forms.Form):
     """"+ erro": uma questão errada fora do Studyhub (prova, lista, exercício da aula).
     Vira uma questão aberta no banco e já entra no caderno de erros."""
 

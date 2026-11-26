@@ -1,5 +1,6 @@
 from django import forms
 
+from config.donos import SoDoUsuario
 from cadernos.models import Pagina
 from estudos.models import Disciplina, Topico
 from questoes.forms import conferir_topico
@@ -10,7 +11,7 @@ MAX_QUESTOES = 30
 MAX_FLASHCARDS = 50
 
 
-class MaterialForm(forms.Form):
+class MaterialForm(SoDoUsuario, forms.Form):
     """O material da aula: PDF, .txt/.md ou texto colado (o arquivo vale mais que o texto).
     Depois do clean: dados['pdf'] (bytes ou None), dados['material_texto'] e dados['material_nome']."""
 

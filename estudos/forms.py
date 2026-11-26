@@ -1,11 +1,12 @@
 from django import forms
 
+from config.donos import SoDoUsuario
 from .models import Categoria, Disciplina, Periodo, Topico
 
 # Um ModelForm cria o formulário a partir do model: valida os campos sozinho.
 
 
-class CategoriaForm(forms.ModelForm):
+class CategoriaForm(SoDoUsuario, forms.ModelForm):
     class Meta:
         model = Categoria
         fields = ['nome', 'tipo']

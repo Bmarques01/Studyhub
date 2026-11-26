@@ -19,15 +19,15 @@ from .models import Categoria, Disciplina, Periodo, Topico, proximo_letivo, seme
 
 # ===== Funções de apoio =====
 
-def estrutura_de_estudos():
-    """Monta a árvore Categoria → Períodos → Disciplinas para mostrar na tela.
+def estrutura_de_estudos(usuario):
+    """Monta a árvore Categoria → Períodos → Disciplinas (da conta) para mostrar na tela.
 
     Cada categoria vira um dicionário:
       'grupos':     um por período (+ "sem período"), cada um com suas disciplinas ativas
       'arquivadas': disciplinas arquivadas da categoria inteira
     """
     # prefetch_related busca tudo em poucas consultas ao banco, em vez de uma por item
-    categorias = Categoria.objects.prefetch_related('periodos', 'disciplinas__topicos')
+    categorias = Categoria.objects.do_usuario(usuario).prefetch_related('periodos', 'disciplinas__topicos')
     estrutura = []
     for categoria in categorias:
         disciplinas = list(categoria.disciplinas.all())
@@ -50,11 +50,11 @@ def estrutura_de_estudos():
     return estrutura
 
 
-def opcoes_de_disciplina():
-    """Para o pomodoro: grupos de disciplinas ativas, já com o nome do grupo.
+def opcoes_de_disciplina(usuario):
+    """Para o pomodoro: grupos de disciplinas ativas da conta, já com o nome do grupo.
     Ex.: ('Ciência da Computação · 5º semestre', [Redes 2, ...])"""
     opcoes = []
-    for item in estrutura_de_estudos():
+    for item in estrutura_de_estudos(usuario):
         for grupo in item['grupos']:
             if grupo['disciplinas']:
                 rotulo = item['categoria'].nome
@@ -81,15 +81,15 @@ def salvar_ou_avisar(request, form):
 # ===== Página =====
 
 def index(request):
-    estrutura = estrutura_de_estudos()
+    estrutura = estrutura_de_estudos(request.user)
 
     # Números para os cartões: minutos estudados e próximo evento de cada disciplina
-    minutos = dict(SessaoPomodoro.objects.filter(disciplina__isnull=False)
+    minutos = dict(SessaoPomodoro.objects.do_usuario(request.user).filter(disciplina__isnull=False)
                    .values('disciplina').annotate(total=Sum('duracao_minutos'))
                    .values_list('disciplina', 'total'))
     proximo = {}
-    for evento in Evento.objects.filter(data__gte=timezone.localdate(), concluido=False,
-                                        disciplina__isnull=False):
+    for evento in Evento.objects.do_usuario(request.user).filter(data__gte=timezone.localdate(), concluido=False,
+                                                                 disciplina__isnull=False):
         proximo.setdefault(evento.disciplina_id, evento)  # já vem em ordem de data: fica o primeiro
 
     for item in estrutura:
@@ -106,7 +106,7 @@ def index(request):
         'estrutura': estrutura,
         'tipos': Categoria.TIPOS,
         # para a lista "mover para..." na edição de disciplina
-        'todas_categorias': Categoria.objects.prefetch_related('periodos'),
+        'todas_categorias': Categoria.objects.do_usuario(request.user).prefetch_related('periodos'),
     })
 
 
@@ -114,7 +114,7 @@ def index(request):
 
 def disciplina_detalhe(request, disciplina_id):
     disciplina = get_object_or_404(
-        Disciplina.objects.select_related('categoria', 'periodo'), id=disciplina_id)
+        Disciplina.objects.do_usuario(request.user).select_related('categoria', 'periodo'), id=disciplina_id)
     hoje = timezone.localdate()
     sessoes = SessaoPomodoro.objects.filter(disciplina=disciplina)
 
@@ -175,14 +175,14 @@ def disciplina_detalhe(request, disciplina_id):
         'largura_sem_topico': sem_topico / maior * 100,
         'proximos': Evento.objects.filter(disciplina=disciplina, data__gte=hoje, concluido=False),
         'historico': sessoes.select_related('topico')[:8],
-        'flashcards_hoje': memoria.para_revisar(disciplina),
+        'flashcards_hoje': memoria.para_revisar(request.user, disciplina),
         'erros_pendentes': Erro.objects.filter(questao__disciplina=disciplina, dominado_em__isnull=True).count(),
     })
 
 
 @require_POST
 def salvar_notas(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina, id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=disciplina_id)
     form = NotasForm(request.POST, instance=disciplina)
     if form.is_valid():
         form.save()
@@ -196,7 +196,7 @@ def salvar_notas(request, disciplina_id):
 
 @require_POST
 def criar_categoria(request):
-    categoria = salvar_ou_avisar(request, CategoriaForm(request.POST))
+    categoria = salvar_ou_avisar(request, CategoriaForm(request.POST, usuario=request.user))
     if categoria:
         messages.success(request, f'Categoria "{categoria.nome}" criada.')
     return redirect('estudos:index')
@@ -204,15 +204,15 @@ def criar_categoria(request):
 
 @require_POST
 def editar_categoria(request, categoria_id):
-    categoria = get_object_or_404(Categoria, id=categoria_id)
+    categoria = get_object_or_404(Categoria.objects.do_usuario(request.user), id=categoria_id)
     # instance=categoria: o formulário altera essa categoria em vez de criar uma nova
-    salvar_ou_avisar(request, CategoriaForm(request.POST, instance=categoria))
+    salvar_ou_avisar(request, CategoriaForm(request.POST, instance=categoria, usuario=request.user))
     return redirect('estudos:index')
 
 
 @require_POST
 def excluir_categoria(request, categoria_id):
-    categoria = get_object_or_404(Categoria, id=categoria_id)
+    categoria = get_object_or_404(Categoria.objects.do_usuario(request.user), id=categoria_id)
     categoria.delete()
     messages.success(request, f'Categoria "{categoria.nome}" excluída.')
     return redirect('estudos:index')
@@ -222,7 +222,7 @@ def excluir_categoria(request, categoria_id):
 
 @require_POST
 def criar_periodo(request, categoria_id):
-    categoria = get_object_or_404(Categoria, id=categoria_id)
+    categoria = get_object_or_404(Categoria.objects.do_usuario(request.user), id=categoria_id)
     quantidade = categoria.periodos.count()
     nome = request.POST.get('nome', '').strip()
     if not nome:
@@ -241,14 +241,14 @@ def criar_periodo(request, categoria_id):
 
 @require_POST
 def editar_periodo(request, periodo_id):
-    periodo = get_object_or_404(Periodo, id=periodo_id)
+    periodo = get_object_or_404(Periodo.objects.do_usuario(request.user), id=periodo_id)
     salvar_ou_avisar(request, PeriodoForm(request.POST, instance=periodo))
     return redirect('estudos:index')
 
 
 @require_POST
 def excluir_periodo(request, periodo_id):
-    periodo = get_object_or_404(Periodo, id=periodo_id)
+    periodo = get_object_or_404(Periodo.objects.do_usuario(request.user), id=periodo_id)
     periodo.delete()  # as disciplinas dele não são apagadas: ficam "sem período"
     messages.success(request, f'"{periodo.nome}" excluído.')
     return redirect('estudos:index')
@@ -256,24 +256,24 @@ def excluir_periodo(request, periodo_id):
 
 # ===== Disciplinas =====
 
-def ler_local(valor):
+def ler_local(valor, usuario):
     """O campo "local" vem como 'c:3' (categoria 3, sem período) ou 'p:7' (período 7).
-    Devolve (categoria, periodo) ou (None, None) se for inválido."""
+    Devolve (categoria, periodo) ou (None, None) se for inválido ou de outra conta."""
     tipo, _, id_ = (valor or '').partition(':')
     if not id_.isdigit():
         return None, None
     if tipo == 'p':
-        periodo = Periodo.objects.select_related('categoria').filter(id=id_).first()
+        periodo = Periodo.objects.do_usuario(usuario).select_related('categoria').filter(id=id_).first()
         return (periodo.categoria, periodo) if periodo else (None, None)
     if tipo == 'c':
-        return Categoria.objects.filter(id=id_).first(), None
+        return Categoria.objects.do_usuario(usuario).filter(id=id_).first(), None
     return None, None
 
 
 def salvar_nova_disciplina(request):
     """Cria a disciplina com o que veio no POST (nome, cor e "local").
     Devolve a disciplina criada, ou None (e avisa o erro). Usada aqui e na tela de Questões."""
-    categoria, periodo = ler_local(request.POST.get('local'))
+    categoria, periodo = ler_local(request.POST.get('local'), request.user)
     if not categoria:
         messages.error(request, 'Escolha onde colocar a disciplina.')
         return None
@@ -290,11 +290,11 @@ def salvar_nova_disciplina(request):
     return disciplina
 
 
-def locais_para_disciplina():
+def locais_para_disciplina(usuario):
     """Onde uma disciplina nova pode ficar, para um <select>: [(valor, rótulo), ...].
     Um item por período; a categoria sem divisão (ex.: "outro") vale ela mesma."""
     locais = []
-    for categoria in Categoria.objects.prefetch_related('periodos'):
+    for categoria in Categoria.objects.do_usuario(usuario).prefetch_related('periodos'):
         for periodo in categoria.periodos.all():
             locais.append((f'p:{periodo.id}', f'{categoria.nome} · {periodo.nome}'))
         if not categoria.divisao:
@@ -310,8 +310,8 @@ def criar_disciplina(request):
 
 @require_POST
 def editar_disciplina(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina, id=disciplina_id)
-    categoria, periodo = ler_local(request.POST.get('local'))
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=disciplina_id)
+    categoria, periodo = ler_local(request.POST.get('local'), request.user)
     if not categoria:
         messages.error(request, 'Escolha onde colocar a disciplina.')
         return redirect('estudos:index')
@@ -329,7 +329,7 @@ def editar_disciplina(request, disciplina_id):
 
 @require_POST
 def arquivar_disciplina(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina, id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=disciplina_id)
     disciplina.arquivada = not disciplina.arquivada
     disciplina.save()
     acao = 'arquivada' if disciplina.arquivada else 'reativada'
@@ -339,7 +339,7 @@ def arquivar_disciplina(request, disciplina_id):
 
 @require_POST
 def excluir_disciplina(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina, id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=disciplina_id)
     disciplina.delete()
     messages.success(request, f'Disciplina "{disciplina.nome}" excluída.')
     return redirect('estudos:index')
@@ -349,7 +349,7 @@ def excluir_disciplina(request, disciplina_id):
 
 @require_POST
 def criar_topico(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina, id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=disciplina_id)
     form = TopicoForm(request.POST)
     if form.is_valid():
         topico = form.save(commit=False)
@@ -366,12 +366,12 @@ def criar_topico(request, disciplina_id):
 
 @require_POST
 def editar_topico(request, topico_id):
-    topico = get_object_or_404(Topico, id=topico_id)
+    topico = get_object_or_404(Topico.objects.do_usuario(request.user), id=topico_id)
     salvar_ou_avisar(request, TopicoForm(request.POST, instance=topico))
     return redirect('estudos:index')
 
 
 @require_POST
 def excluir_topico(request, topico_id):
-    get_object_or_404(Topico, id=topico_id).delete()
+    get_object_or_404(Topico.objects.do_usuario(request.user), id=topico_id).delete()
     return redirect('estudos:index')

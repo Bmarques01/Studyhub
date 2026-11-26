@@ -18,8 +18,8 @@ def g(codigo):
 
 class ImportacaoTests(TestCase):
     def test_importa_e_pode_rodar_de_novo(self):
-        call_command('importar_grade', stdout=io.StringIO())
-        call_command('importar_grade', stdout=io.StringIO())
+        call_command('importar_grade', usuario=self.usuario.username, stdout=io.StringIO())
+        call_command('importar_grade', usuario=self.usuario.username, stdout=io.StringIO())
         self.assertEqual(Grade.objects.count(), 1)
         obrigatorias = DisciplinaGrade.objects.filter(bloco='obrigatoria')
         self.assertEqual(obrigatorias.count(), 40)
@@ -29,8 +29,8 @@ class ImportacaoTests(TestCase):
 
 class GradeTests(TestCase):
     def setUp(self):
-        self.cc = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
-        call_command('importar_grade', categoria=self.cc.id, stdout=io.StringIO())
+        self.cc = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
+        call_command('importar_grade', usuario=self.usuario.username, categoria=self.cc.id, stdout=io.StringIO())
 
     def marcar(self, situacao, *codigos):
         DisciplinaGrade.objects.filter(codigo__in=codigos).update(situacao=situacao)

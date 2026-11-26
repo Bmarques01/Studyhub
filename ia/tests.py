@@ -87,7 +87,7 @@ class GeradorTests(TestCase):
 
 class TelasTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação')
         self.redes = Disciplina.objects.create(nome='Redes', categoria=categoria)
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
         self.url = reverse('ia:gerar')
@@ -167,7 +167,7 @@ class TelasTests(TestCase):
         self.assertContains(resposta, 'cortada')
         geracao = Geracao.objects.get()
         self.assertTrue(geracao.erro)
-        self.assertEqual(custo_do_mes(), (Decimal('0.08'), 1))
+        self.assertEqual(custo_do_mes(self.usuario), (Decimal('0.08'), 1))
         self.assertContains(self.client.get(self.url), 'não deu certo')
 
     @patch('ia.gerador.pedir_ao_claude', side_effect=gerador.ErroDaIA('Os créditos da API acabaram.'))
@@ -176,7 +176,7 @@ class TelasTests(TestCase):
         self.assertEqual(Geracao.objects.count(), 0)
 
     def test_tipo_invalido(self):
-        geracao = Geracao.objects.create(disciplina=self.redes, material='x')
+        geracao = Geracao.objects.create(dono=self.usuario, disciplina=self.redes, material='x')
         self.assertEqual(self.client.post(reverse('ia:salvar', args=[geracao.id, 'outra'])).status_code, 404)
 
 
@@ -193,10 +193,10 @@ def mensagem_html(texto, stop_reason='end_turn'):
 class ResumoTests(TestCase):
     def setUp(self):
         from cadernos.models import Caderno
-        categoria = Categoria.objects.create(nome='Ciência da Computação')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação')
         self.redes = Disciplina.objects.create(nome='Redes', categoria=categoria)
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
-        self.caderno = Caderno.objects.create(nome='Redes II', disciplina=self.redes)
+        self.caderno = Caderno.objects.create(dono=self.usuario, nome='Redes II', disciplina=self.redes)
         self.url = reverse('ia:resumo', args=[self.caderno.id])
 
     def test_extrair_html(self):
@@ -233,7 +233,7 @@ class ResumoTests(TestCase):
         resposta = self.client.post(self.url, {'texto': 'aula', 'detalhe': 'completo'}, follow=True)
         self.assertContains(resposta, 'foi cortado')
         self.assertEqual(self.caderno.paginas.count(), 0)
-        self.assertEqual(custo_do_mes()[1], 1)
+        self.assertEqual(custo_do_mes(self.usuario)[1], 1)
 
     @patch('ia.gerador.pedir_ao_claude')
     def test_resumo_invalido(self, falso):
@@ -379,7 +379,7 @@ class AssinaturaTests(TestCase):
     def test_geracao_pela_assinatura_aparece_sem_dolar(self, falso):
         falso.return_value = assinatura.ler_saida(saida_do_claude_code())
         falso.return_value.model = gerador.MODELO
-        categoria = Categoria.objects.create(nome='CC')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='CC')
         redes = Disciplina.objects.create(nome='Redes', categoria=categoria)
         resposta = self.client.post(reverse('ia:gerar'), {
             'disciplina': redes.id, 'texto': 'O BGP usa TCP.', 'gerar_questoes': 'on', 'quantidade_questoes': 3,

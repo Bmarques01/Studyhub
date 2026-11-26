@@ -11,8 +11,8 @@ from .models import Categoria, Disciplina, Periodo, Topico, proximo_letivo, seme
 
 class EstudosTests(TestCase):
     def setUp(self):
-        self.grad = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
-        self.livres = Categoria.objects.create(nome='Estudos livres')
+        self.grad = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
+        self.livres = Categoria.objects.create(dono=self.usuario, nome='Estudos livres')
 
     def test_pagina_lista_categorias(self):
         resposta = self.client.get(reverse('estudos:index'))
@@ -31,7 +31,7 @@ class EstudosTests(TestCase):
         atual = semestre_letivo(timezone.localdate())
         self.assertEqual(list(self.grad.periodos.values_list('nome', flat=True)), [atual, proximo_letivo(atual)])
 
-        cloud = Categoria.objects.create(nome='Cloud', tipo='pos')
+        cloud = Categoria.objects.create(dono=self.usuario, nome='Cloud', tipo='pos')
         self.client.post(reverse('estudos:criar_periodo', args=[cloud.id]), {'nome': ''})
         self.assertEqual(cloud.periodos.get().nome, 'Módulo 1')
 
@@ -135,7 +135,7 @@ class NotasTests(TestCase):
     """Regra: Grau Final = GA × 0,33 + GB × 0,67, aprova com 6,0."""
 
     def disciplina(self, ga=None, gb=None):
-        categoria = Categoria.objects.create(nome='CC', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='CC', tipo='graduacao')
         return Disciplina(categoria=categoria, nome='Redes 2',
                           nota_ga=None if ga is None else Decimal(ga),
                           nota_gb=None if gb is None else Decimal(gb))
@@ -171,15 +171,15 @@ class NotasTests(TestCase):
 
 class PaginaDisciplinaTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
         periodo = Periodo.objects.create(categoria=categoria, nome='5º semestre', ordem=1)
         self.redes = Disciplina.objects.create(categoria=categoria, periodo=periodo, nome='Redes 2')
         self.enlace = Topico.objects.create(disciplina=self.redes, nome='Serviços de Enlace')
         Topico.objects.create(disciplina=self.redes, nome='Roteamento')
 
     def test_pagina_abre_com_dados(self):
-        SessaoPomodoro.objects.create(duracao_minutos=25, disciplina=self.redes, topico=self.enlace)
-        SessaoPomodoro.objects.create(duracao_minutos=50, disciplina=self.redes)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=25, disciplina=self.redes, topico=self.enlace)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=50, disciplina=self.redes)
         resposta = self.client.get(reverse('estudos:disciplina', args=[self.redes.id]))
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.context['minutos_total'], 75)

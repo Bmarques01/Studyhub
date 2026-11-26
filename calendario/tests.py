@@ -24,7 +24,7 @@ class EventoModelTests(TestCase):
 
 class CalendarioTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
         self.redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
         self.hoje = timezone.localdate()
 
@@ -57,14 +57,14 @@ class CalendarioTests(TestCase):
         self.assertContains(resposta, 'mensagem error')
 
     def test_aparece_na_grade_e_nos_proximos(self):
-        Evento.objects.create(titulo='Seminário de Redes', tipo='trabalho', data=self.hoje + timedelta(days=2))
+        Evento.objects.create(dono=self.usuario, titulo='Seminário de Redes', tipo='trabalho', data=self.hoje + timedelta(days=2))
         resposta = self.client.get(reverse('calendario:index'))
         self.assertContains(resposta, 'class="evento-chip')  # na grade
         self.assertContains(resposta, 'class="proximo-titulo')  # na lista de próximos
         self.assertContains(resposta, 'em 2 dias')
 
     def test_editar_evento(self):
-        evento = Evento.objects.create(titulo='P1', tipo='prova', data=self.hoje)
+        evento = Evento.objects.create(dono=self.usuario, titulo='P1', tipo='prova', data=self.hoje)
         self.assertEqual(self.client.get(reverse('calendario:editar', args=[evento.id])).status_code, 200)
         self.client.post(reverse('calendario:editar', args=[evento.id]),
                          {'titulo': 'P1 de Redes 2', 'tipo': 'prova', 'data': '2026-12-15'})
@@ -72,7 +72,7 @@ class CalendarioTests(TestCase):
         self.assertEqual((evento.titulo, evento.data), ('P1 de Redes 2', date(2026, 12, 15)))
 
     def test_concluir_some_dos_proximos(self):
-        evento = Evento.objects.create(titulo='Lista 3', tipo='entrega', data=self.hoje + timedelta(days=1))
+        evento = Evento.objects.create(dono=self.usuario, titulo='Lista 3', tipo='entrega', data=self.hoje + timedelta(days=1))
         self.client.post(reverse('calendario:concluir', args=[evento.id]))
         evento.refresh_from_db()
         self.assertTrue(evento.concluido)
@@ -80,18 +80,18 @@ class CalendarioTests(TestCase):
         self.assertNotIn(evento, list(resposta.context['proximos']))
 
     def test_proximo_externo_e_ignorado(self):
-        evento = Evento.objects.create(titulo='Lista 3', tipo='entrega', data=self.hoje)
+        evento = Evento.objects.create(dono=self.usuario, titulo='Lista 3', tipo='entrega', data=self.hoje)
         resposta = self.client.post(reverse('calendario:concluir', args=[evento.id]),
                                     {'proximo': 'https://site-malicioso.com/'})
         self.assertTrue(resposta.url.startswith('/calendario/'))
 
     def test_excluir(self):
-        evento = Evento.objects.create(titulo='P1', tipo='prova', data=self.hoje)
+        evento = Evento.objects.create(dono=self.usuario, titulo='P1', tipo='prova', data=self.hoje)
         self.client.post(reverse('calendario:excluir', args=[evento.id]))
         self.assertFalse(Evento.objects.exists())
 
     def test_dashboard_mostra_proximos(self):
-        Evento.objects.create(titulo='P2 de Redes', tipo='prova', data=self.hoje + timedelta(days=5))
+        Evento.objects.create(dono=self.usuario, titulo='P2 de Redes', tipo='prova', data=self.hoje + timedelta(days=5))
         resposta = self.client.get(reverse('dashboard:index'))
         self.assertContains(resposta, 'P2 de Redes')
         self.assertContains(resposta, 'marca tipo-prova')

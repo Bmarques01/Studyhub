@@ -23,11 +23,11 @@ def progresso(feitas, total):
     return round(feitas / total * 100) if total else 0
 
 
-def opcoes_de_projeto():
-    """Para o pomodoro: projetos em andamento, cada um com as funcionalidades ainda não feitas
+def opcoes_de_projeto(usuario):
+    """Para o pomodoro: projetos em andamento da conta, cada um com as funcionalidades ainda não feitas
     (primeiro as que estão em "fazendo")."""
     ordem = {'fazendo': 0, 'a_fazer': 1, 'backlog': 2}
-    projetos = (Projeto.objects.filter(status__in=['ativo', 'ideia'])
+    projetos = (Projeto.objects.do_usuario(usuario).filter(status__in=['ativo', 'ideia'])
                 .prefetch_related('funcionalidades'))
     resultado = []
     for projeto in projetos:
@@ -40,10 +40,10 @@ def opcoes_de_projeto():
 # ===== Lista de projetos =====
 
 def index(request):
-    minutos = dict(SessaoPomodoro.objects.filter(projeto__isnull=False)
+    minutos = dict(SessaoPomodoro.objects.do_usuario(request.user).filter(projeto__isnull=False)
                    .values('projeto').annotate(total=Sum('duracao_minutos'))
                    .values_list('projeto', 'total'))
-    projetos = Projeto.objects.annotate(
+    projetos = Projeto.objects.do_usuario(request.user).annotate(
         total=Count('funcionalidades'),
         feitas=Count('funcionalidades', filter=Q(funcionalidades__status='feito')),
         fazendo=Count('funcionalidades', filter=Q(funcionalidades__status='fazendo')),
@@ -59,7 +59,7 @@ def index(request):
 
 @require_POST
 def criar_projeto(request):
-    form = ProjetoForm(request.POST)
+    form = ProjetoForm(request.POST, usuario=request.user)
     if form.is_valid():
         projeto = form.save()
         return redirect('projetos:projeto', projeto_id=projeto.id)
@@ -70,7 +70,7 @@ def criar_projeto(request):
 # ===== Página do projeto (Kanban) =====
 
 def projeto(request, projeto_id):
-    projeto = get_object_or_404(Projeto, id=projeto_id)
+    projeto = get_object_or_404(Projeto.objects.do_usuario(request.user), id=projeto_id)
     hoje = timezone.localdate()
 
     sessoes = SessaoPomodoro.objects.filter(projeto=projeto)
@@ -107,7 +107,7 @@ def projeto(request, projeto_id):
         'minutos_semana': sessoes.filter(concluida_em__date__gte=inicio_semana)
                                  .aggregate(t=Sum('duracao_minutos'))['t'] or 0,
         'diario': projeto.diario.all()[:10],
-        'form_projeto': ProjetoForm(instance=projeto),
+        'form_projeto': ProjetoForm(instance=projeto, usuario=request.user),
         'tipos': Funcionalidade.TIPOS,
         'prioridades': Funcionalidade.PRIORIDADES,
         'status_projeto': Projeto.STATUS,
@@ -118,8 +118,8 @@ def projeto(request, projeto_id):
 
 @require_POST
 def editar_projeto(request, projeto_id):
-    projeto = get_object_or_404(Projeto, id=projeto_id)
-    form = ProjetoForm(request.POST, instance=projeto)
+    projeto = get_object_or_404(Projeto.objects.do_usuario(request.user), id=projeto_id)
+    form = ProjetoForm(request.POST, instance=projeto, usuario=request.user)
     if form.is_valid():
         form.save()
         messages.success(request, 'Projeto atualizado.')
@@ -130,7 +130,7 @@ def editar_projeto(request, projeto_id):
 
 @require_POST
 def excluir_projeto(request, projeto_id):
-    projeto = get_object_or_404(Projeto, id=projeto_id)
+    projeto = get_object_or_404(Projeto.objects.do_usuario(request.user), id=projeto_id)
     projeto.delete()
     messages.success(request, f'Projeto "{projeto.nome}" excluído.')
     return redirect('projetos:index')
@@ -140,7 +140,7 @@ def excluir_projeto(request, projeto_id):
 
 @require_POST
 def criar_funcionalidade(request, projeto_id):
-    projeto = get_object_or_404(Projeto, id=projeto_id)
+    projeto = get_object_or_404(Projeto.objects.do_usuario(request.user), id=projeto_id)
     form = NovaFuncionalidadeForm(request.POST)
     if form.is_valid():
         funcionalidade = form.save(commit=False)
@@ -155,7 +155,8 @@ def criar_funcionalidade(request, projeto_id):
 
 
 def funcionalidade(request, funcionalidade_id):
-    item = get_object_or_404(Funcionalidade.objects.select_related('projeto'), id=funcionalidade_id)
+    item = get_object_or_404(Funcionalidade.objects.do_usuario(request.user).select_related('projeto'),
+                             id=funcionalidade_id)
     if request.method == 'POST':
         form = FuncionalidadeForm(request.POST, instance=item)
         if form.is_valid():
@@ -181,7 +182,7 @@ def funcionalidade(request, funcionalidade_id):
 @require_POST
 def mover_funcionalidade(request, funcionalidade_id):
     """Chamada pelo arrastar e soltar do Kanban: muda a coluna e a ordem dos cartões."""
-    item = get_object_or_404(Funcionalidade, id=funcionalidade_id)
+    item = get_object_or_404(Funcionalidade.objects.do_usuario(request.user), id=funcionalidade_id)
     try:
         dados = json.loads(request.body)
         status = dados['status']
@@ -203,7 +204,7 @@ def mover_funcionalidade(request, funcionalidade_id):
 
 @require_POST
 def excluir_funcionalidade(request, funcionalidade_id):
-    item = get_object_or_404(Funcionalidade, id=funcionalidade_id)
+    item = get_object_or_404(Funcionalidade.objects.do_usuario(request.user), id=funcionalidade_id)
     projeto_id = item.projeto_id
     item.delete()
     messages.success(request, f'"{item.titulo}" excluída.')
@@ -214,7 +215,7 @@ def excluir_funcionalidade(request, funcionalidade_id):
 
 @require_POST
 def criar_tarefa(request, funcionalidade_id):
-    item = get_object_or_404(Funcionalidade, id=funcionalidade_id)
+    item = get_object_or_404(Funcionalidade.objects.do_usuario(request.user), id=funcionalidade_id)
     form = TarefaForm(request.POST)
     if form.is_valid():
         tarefa = form.save(commit=False)
@@ -225,7 +226,7 @@ def criar_tarefa(request, funcionalidade_id):
 
 @require_POST
 def alternar_tarefa(request, tarefa_id):
-    tarefa = get_object_or_404(Tarefa, id=tarefa_id)
+    tarefa = get_object_or_404(Tarefa.objects.do_usuario(request.user), id=tarefa_id)
     tarefa.feita = not tarefa.feita
     tarefa.save(update_fields=['feita'])
     return redirect('projetos:funcionalidade', funcionalidade_id=tarefa.funcionalidade_id)
@@ -233,7 +234,7 @@ def alternar_tarefa(request, tarefa_id):
 
 @require_POST
 def excluir_tarefa(request, tarefa_id):
-    tarefa = get_object_or_404(Tarefa, id=tarefa_id)
+    tarefa = get_object_or_404(Tarefa.objects.do_usuario(request.user), id=tarefa_id)
     tarefa.delete()
     return redirect('projetos:funcionalidade', funcionalidade_id=tarefa.funcionalidade_id)
 
@@ -242,7 +243,7 @@ def excluir_tarefa(request, tarefa_id):
 
 @require_POST
 def criar_entrada(request, projeto_id):
-    projeto = get_object_or_404(Projeto, id=projeto_id)
+    projeto = get_object_or_404(Projeto.objects.do_usuario(request.user), id=projeto_id)
     form = EntradaDiarioForm(request.POST)
     if form.is_valid():
         entrada = form.save(commit=False)
@@ -256,7 +257,7 @@ def criar_entrada(request, projeto_id):
 
 @require_POST
 def excluir_entrada(request, entrada_id):
-    entrada = get_object_or_404(EntradaDiario, id=entrada_id)
+    entrada = get_object_or_404(EntradaDiario.objects.do_usuario(request.user), id=entrada_id)
     entrada.delete()
     return redirect(f"{projeto_url(entrada.projeto)}#diario")
 

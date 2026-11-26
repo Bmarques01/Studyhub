@@ -1,5 +1,6 @@
 from django.db import models
 
+from config.donos import DoUsuarioManager, campo_dono
 from estudos.models import Disciplina, Topico, validar_cor
 
 
@@ -22,6 +23,7 @@ class Caderno(models.Model):
         ('codigo', 'Código (JetBrains Mono)'),
     ]
 
+    dono = campo_dono()
     nome = models.CharField(max_length=100)
     disciplina = models.ForeignKey(Disciplina, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='cadernos')
@@ -32,6 +34,9 @@ class Caderno(models.Model):
     cor_titulos = models.CharField(max_length=7, default='#c2417f', validators=[validar_cor])
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
+
+    CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['-atualizado_em']
@@ -67,6 +72,9 @@ class Pagina(models.Model):
     texto = models.TextField(blank=True)  # só o texto, para a prévia e para buscas
     criada_em = models.DateTimeField(auto_now_add=True)
     atualizada_em = models.DateTimeField(auto_now=True)
+
+    CAMINHO_DO_DONO = 'caderno__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['criada_em', 'id']

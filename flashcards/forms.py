@@ -1,5 +1,6 @@
 from django import forms
 
+from config.donos import SoDoUsuario
 from estudos.models import Disciplina, Topico
 
 from .models import Flashcard
@@ -13,7 +14,7 @@ def conferir_topico(form, disciplina):
     return topico
 
 
-class FlashcardForm(forms.ModelForm):
+class FlashcardForm(SoDoUsuario, forms.ModelForm):
     class Meta:
         model = Flashcard
         fields = ['disciplina', 'topico', 'frente', 'verso']
@@ -22,7 +23,7 @@ class FlashcardForm(forms.ModelForm):
         return conferir_topico(self, self.cleaned_data.get('disciplina'))
 
 
-class EdicaoForm(forms.ModelForm):
+class EdicaoForm(SoDoUsuario, forms.ModelForm):
     """Editar um cartão: a disciplina fica a mesma (a memória do cartão continua)."""
 
     class Meta:
@@ -33,7 +34,7 @@ class EdicaoForm(forms.ModelForm):
         return conferir_topico(self, self.instance.disciplina)
 
 
-class ImportarForm(forms.Form):
+class ImportarForm(SoDoUsuario, forms.Form):
     """Colar vários cartões de uma vez (formato F: / V:, ver importacao.py)."""
 
     disciplina = forms.ModelChoiceField(queryset=Disciplina.objects.all())
@@ -44,7 +45,7 @@ class ImportarForm(forms.Form):
         return conferir_topico(self, self.cleaned_data.get('disciplina'))
 
 
-class BaralhoForm(forms.Form):
+class BaralhoForm(SoDoUsuario, forms.Form):
     """Baralho novo = tópico novo na disciplina."""
 
     disciplina = forms.ModelChoiceField(queryset=Disciplina.objects.all())

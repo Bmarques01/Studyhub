@@ -10,7 +10,7 @@ from .models import EntradaDiario, Funcionalidade, Projeto, Tarefa
 
 class ProjetoTests(TestCase):
     def setUp(self):
-        self.projeto = Projeto.objects.create(nome='Studyhub', tecnologias='Python, Django ,  JavaScript')
+        self.projeto = Projeto.objects.create(dono=self.usuario, nome='Studyhub', tecnologias='Python, Django ,  JavaScript')
 
     def func(self, titulo, status='a_fazer', **extra):
         return Funcionalidade.objects.create(projeto=self.projeto, titulo=titulo, status=status, **extra)
@@ -148,7 +148,7 @@ class ProjetoTests(TestCase):
 
     def test_pagina_da_funcionalidade_mostra_tempo_e_estimativa(self):
         a = self.func('A', estimativa_horas=2)
-        SessaoPomodoro.objects.create(duracao_minutos=90, projeto=self.projeto, funcionalidade=a)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=90, projeto=self.projeto, funcionalidade=a)
         resposta = self.client.get(reverse('projetos:funcionalidade', args=[a.id]))
         self.assertEqual(resposta.context['minutos'], 90)
         self.assertEqual(resposta.context['pct_estimativa'], 75)
@@ -172,7 +172,7 @@ class ProjetoTests(TestCase):
 
 class PomodoroComProjetoTests(TestCase):
     def setUp(self):
-        self.projeto = Projeto.objects.create(nome='Studyhub')
+        self.projeto = Projeto.objects.create(dono=self.usuario, nome='Studyhub')
         self.kanban = Funcionalidade.objects.create(projeto=self.projeto, titulo='Kanban', status='fazendo')
         self.feita = Funcionalidade.objects.create(projeto=self.projeto, titulo='Pomodoro', status='feito')
 
@@ -196,13 +196,13 @@ class PomodoroComProjetoTests(TestCase):
         self.assertEqual((sessao.projeto, sessao.funcionalidade), (self.projeto, self.kanban))
 
     def test_funcionalidade_de_outro_projeto_e_ignorada(self):
-        outro = Projeto.objects.create(nome='Outro')
+        outro = Projeto.objects.create(dono=self.usuario, nome='Outro')
         self.client.post(reverse('pomodoro:registrar'), content_type='application/json',
                          data=json.dumps({'duracao_minutos': 25, 'projeto_id': outro.id,
                                           'funcionalidade_id': self.kanban.id}))
         self.assertIsNone(SessaoPomodoro.objects.get().funcionalidade)
 
     def test_dashboard_mostra_projeto(self):
-        SessaoPomodoro.objects.create(duracao_minutos=50, projeto=self.projeto)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=50, projeto=self.projeto)
         resposta = self.client.get(reverse('dashboard:index'))
         self.assertContains(resposta, 'Studyhub')

@@ -2,6 +2,7 @@ from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager, campo_dono
 from estudos.models import validar_cor
 
 
@@ -19,6 +20,7 @@ class Projeto(models.Model):
         ('trabalho', 'Trabalho'),
     ]
 
+    dono = campo_dono()
     nome = models.CharField(max_length=100)
     descricao = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUS, default='ativo')
@@ -31,6 +33,9 @@ class Projeto(models.Model):
     link_repositorio = models.URLField(blank=True)
     link_deploy = models.URLField(blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['criado_em']
@@ -83,6 +88,9 @@ class Funcionalidade(models.Model):
     criada_em = models.DateTimeField(auto_now_add=True)
     concluida_em = models.DateTimeField(null=True, blank=True)
 
+    CAMINHO_DO_DONO = 'projeto__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['ordem', 'id']
 
@@ -110,6 +118,9 @@ class Tarefa(models.Model):
     feita = models.BooleanField(default=False)
     criada_em = models.DateTimeField(auto_now_add=True)
 
+    CAMINHO_DO_DONO = 'funcionalidade__projeto__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['feita', 'criada_em']
 
@@ -126,6 +137,9 @@ class EntradaDiario(models.Model):
     aprendi = models.TextField('o que aprendi', blank=True)
     travei = models.TextField('onde travei', blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'projeto__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['-data', '-criada_em']

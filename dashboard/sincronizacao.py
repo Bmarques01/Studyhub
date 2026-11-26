@@ -10,8 +10,10 @@ Como funciona:
 """
 import io
 import json
+import os
 import platform
 import subprocess
+import tempfile
 from pathlib import Path
 
 from django.conf import settings
@@ -19,9 +21,14 @@ from django.core.management import call_command
 from django.db import transaction
 from django.utils import timezone
 
+from config.donos import conta_principal
+
 APPS = ['estudos', 'pomodoro', 'dashboard', 'calendario', 'curso', 'projetos', 'cadernos', 'flashcards', 'questoes', 'ia']
 ARQUIVO = 'studyhub.json'
 MARCADOR = 'studyhub-ultima-versao'  # fica dentro de dados/.git/
+# Os campos que dizem de quem é cada item (Perfil.usuario e o "dono" dos outros).
+# Cada computador tem a sua conta, e o número (id) dela pode ser diferente em cada um.
+CAMPOS_DE_DONO = ('dono', 'usuario')
 
 
 class ErroSincronizacao(Exception):
@@ -73,7 +80,9 @@ def lembrar_versao(versao):
 def exportar():
     """Banco → texto JSON (sempre na mesma ordem, para o Git mostrar só o que mudou)."""
     saida = io.StringIO()
-    call_command('dumpdata', *APPS, indent=2, stdout=saida)
+    # natural_foreign: o dono sai pelo nome da conta ("bruna"), não pelo número (que muda de um computador
+    # para o outro); assim trocar de computador não parece uma mudança nos dados
+    call_command('dumpdata', *APPS, indent=2, use_natural_foreign_keys=True, stdout=saida)
     return saida.getvalue()
 
 
@@ -81,12 +90,29 @@ def conteudo_da_versao(versao):
     return git('show', f'{versao}:{ARQUIVO}', verificar=False) if versao else ''
 
 
+def sem_donos(itens):
+    """Os itens sem os campos de dono (para comparar dois computadores, que têm contas diferentes)."""
+    return [{**item, 'fields': {k: v for k, v in item['fields'].items() if k not in CAMPOS_DE_DONO}}
+            for item in itens]
+
+
+def para_esta_conta(itens, conta):
+    """Tudo o que chega passa a ser da conta deste computador (inclusive arquivos antigos, sem dono)."""
+    from django.apps import apps
+    for item in itens:
+        campos_do_model = {campo.name for campo in apps.get_model(item['model'])._meta.fields}
+        for campo in CAMPOS_DE_DONO:
+            if campo in campos_do_model:
+                item['fields'][campo] = conta.id
+    return itens
+
+
 def tem_mudancas_locais():
     """O banco mudou desde a última vez que este computador enviou ou recebeu?"""
     conhecida = versao_conhecida()
     if not conhecida:
         return True
-    return json.loads(exportar()) != json.loads(conteudo_da_versao(conhecida) or '[]')
+    return sem_donos(json.loads(exportar())) != sem_donos(json.loads(conteudo_da_versao(conhecida) or '[]'))
 
 
 def banco_tem_dados():
@@ -123,6 +149,9 @@ def enviar(forcar=False):
 
 
 def receber(forcar=False):
+    conta = conta_principal()
+    if conta is None:
+        raise ErroSincronizacao('Crie a sua conta antes de receber os dados: manage.py createsuperuser')
     preparar_repositorio()
     remota = versao_remota()
     if not remota:
@@ -139,10 +168,17 @@ def receber(forcar=False):
             'Rode "enviar_dados" antes. Se quiser descartar as mudanças locais, use --forcar.')
 
     git('checkout', '-B', 'main', remota)
-    arquivo = pasta() / ARQUIVO
-    with transaction.atomic():  # tudo ou nada: se der erro, o banco fica como estava
-        apagar_dados()
-        call_command('loaddata', str(arquivo), verbosity=0)
+    itens = para_esta_conta(json.loads((pasta() / ARQUIVO).read_text(encoding='utf-8')), conta)
+    # o loaddata lê de um arquivo: gravamos a versão "desta conta" num arquivo temporário
+    descritor, temporario = tempfile.mkstemp(suffix='.json')
+    try:
+        with os.fdopen(descritor, 'w', encoding='utf-8') as arquivo:
+            json.dump(itens, arquivo)
+        with transaction.atomic():  # tudo ou nada: se der erro, o banco fica como estava
+            apagar_dados()
+            call_command('loaddata', temporario, verbosity=0)
+    finally:
+        os.remove(temporario)
     lembrar_versao(remota)
     return 'Dados recebidos e carregados.'
 

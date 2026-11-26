@@ -31,13 +31,14 @@ def ler_id(valor):
         return None
 
 
-def filtro_da_revisao(dados):
+def filtro_da_revisao(usuario, dados):
     """(disciplina, baralho) escolhidos em ?disciplina=ID&topico=ID. Os dois são opcionais;
-    se vier o baralho, a disciplina é a dele."""
-    topico = Topico.objects.select_related('disciplina').filter(id=ler_id(dados.get('topico'))).first()
+    se vier o baralho, a disciplina é a dele. Só vale o que é da conta."""
+    topico = (Topico.objects.do_usuario(usuario).select_related('disciplina')
+              .filter(id=ler_id(dados.get('topico'))).first())
     if topico:
         return topico.disciplina, topico
-    return Disciplina.objects.filter(id=ler_id(dados.get('disciplina'))).first(), None
+    return Disciplina.objects.do_usuario(usuario).filter(id=ler_id(dados.get('disciplina'))).first(), None
 
 
 def voltar(request):
@@ -57,11 +58,11 @@ def situacao(cartao, agora):
     return 'em ' + memoria.texto_intervalo(cartao.vencimento - agora)
 
 
-def periodos_atuais():
+def periodos_atuais(usuario):
     """Os períodos que você está cursando agora, um por categoria:
     graduação = o semestre letivo de hoje ("2026/2"); pós = o último módulo."""
     atuais = set()
-    for categoria in Categoria.objects.prefetch_related('periodos'):
+    for categoria in Categoria.objects.do_usuario(usuario).prefetch_related('periodos'):
         periodos = list(categoria.periodos.all())
         if categoria.divisao == 'semestre':
             nome = semestre_letivo(timezone.localdate())
@@ -71,33 +72,35 @@ def periodos_atuais():
     return atuais
 
 
-def dados_do_dialogo():
+def dados_do_dialogo(usuario):
     """O que a janela "+ novo" precisa: disciplinas para escolher e os baralhos de cada uma."""
     topicos = {}
-    for topico in Topico.objects.order_by('nome'):
+    for topico in Topico.objects.do_usuario(usuario).order_by('nome'):
         topicos.setdefault(topico.disciplina_id, []).append([topico.id, topico.nome])
-    return {'opcoes': opcoes_de_disciplina(), 'topicos': topicos, 'limite_importacao': LIMITE}
+    return {'opcoes': opcoes_de_disciplina(usuario), 'topicos': topicos, 'limite_importacao': LIMITE}
 
 
 # ===== Tela inicial: uma caixa por disciplina =====
 
 def index(request):
     # Link antigo (?disciplina=ID) vai para a página da disciplina
-    antiga = Disciplina.objects.filter(id=ler_id(request.GET.get('disciplina'))).first()
+    antiga = Disciplina.objects.do_usuario(request.user).filter(id=ler_id(request.GET.get('disciplina'))).first()
     if antiga:
         return redirect('flashcards:disciplina', disciplina_id=antiga.id)
 
     agora = timezone.now()
-    resumo = memoria.resumo_por_disciplina(agora)
-    atuais = periodos_atuais()
+    resumo = memoria.resumo_por_disciplina(request.user, agora)
+    atuais = periodos_atuais(request.user)
 
     # Aparecem: as disciplinas que têm cartões + as que você está cursando agora (mesmo vazias)
     disciplinas = [
-        d for d in Disciplina.objects.select_related('categoria', 'periodo').prefetch_related('topicos')
+        d for d in Disciplina.objects.do_usuario(request.user).select_related('categoria', 'periodo')
+        .prefetch_related('topicos')
         if d.id in resumo or (not d.arquivada and (d.periodo_id is None or d.periodo_id in atuais))
     ]
     por_baralho = {}  # quantos cartões cada baralho tem
-    for linha in Flashcard.objects.values('topico').exclude(topico=None).annotate(n=Count('id')).order_by():
+    for linha in (Flashcard.objects.do_usuario(request.user).values('topico').exclude(topico=None)
+                  .annotate(n=Count('id')).order_by()):
         por_baralho[linha['topico']] = linha['n']
 
     # Separa em grupos "Categoria · período"; o período atual vem antes dos antigos
@@ -119,19 +122,20 @@ def index(request):
     return render(request, 'flashcards/index.html', {
         'grupos': list(grupos.values()),
         'total_cartoes': sum(r['total'] for r in resumo.values()),
-        'para_revisar': memoria.para_revisar(None, agora),
-        'perfil': Perfil.atual(),
-        'vagas': memoria.vagas_de_novos(),
-        **dados_do_dialogo(),
+        'para_revisar': memoria.para_revisar(request.user, None, agora),
+        'perfil': Perfil.de(request.user),
+        'vagas': memoria.vagas_de_novos(request.user),
+        **dados_do_dialogo(request.user),
     })
 
 
 # ===== Página de uma disciplina: os baralhos e os cartões de cada um =====
 
 def disciplina(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina.objects.select_related('categoria', 'periodo'), id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user).select_related('categoria', 'periodo'),
+                                   id=disciplina_id)
     agora = timezone.now()
-    resumo = memoria.resumo_por_baralho(disciplina, agora)
+    resumo = memoria.resumo_por_baralho(request.user, disciplina, agora)
     vazio = {'total': 0, 'para_revisar': 0}
 
     cartoes = list(disciplina.flashcards.all())
@@ -154,8 +158,8 @@ def disciplina(request, disciplina_id):
         'vazios': [t for t in topicos if t.id not in com_cartoes],
         'topicos_da_disciplina': topicos,
         'total_cartoes': len(cartoes),
-        'para_revisar': memoria.para_revisar(disciplina, agora),
-        **dados_do_dialogo(),
+        'para_revisar': memoria.para_revisar(request.user, disciplina, agora),
+        **dados_do_dialogo(request.user),
     })
 
 
@@ -163,7 +167,7 @@ def disciplina(request, disciplina_id):
 
 @require_POST
 def criar(request):
-    form = FlashcardForm(request.POST)
+    form = FlashcardForm(request.POST, usuario=request.user)
     if form.is_valid():
         form.save()
         messages.success(request, 'Cartão criado.')
@@ -175,7 +179,7 @@ def criar(request):
 @require_POST
 def criar_baralho(request):
     """Um baralho novo é um tópico novo na disciplina (aparece também em Estudos e no pomodoro)."""
-    form = BaralhoForm(request.POST)
+    form = BaralhoForm(request.POST, usuario=request.user)
     if not form.is_valid():
         avisar_erros(request, form)
         return voltar(request)
@@ -191,7 +195,7 @@ def criar_baralho(request):
 
 @require_POST
 def importar(request):
-    form = ImportarForm(request.POST)
+    form = ImportarForm(request.POST, usuario=request.user)
     if not form.is_valid():
         avisar_erros(request, form)
         return voltar(request)
@@ -218,8 +222,8 @@ def importar(request):
 
 @require_POST
 def editar(request, cartao_id):
-    cartao = get_object_or_404(Flashcard, id=cartao_id)
-    form = EdicaoForm(request.POST, instance=cartao)
+    cartao = get_object_or_404(Flashcard.objects.do_usuario(request.user), id=cartao_id)
+    form = EdicaoForm(request.POST, instance=cartao, usuario=request.user)
     if form.is_valid():
         form.save()
         messages.success(request, 'Cartão salvo.')
@@ -230,7 +234,7 @@ def editar(request, cartao_id):
 
 @require_POST
 def excluir(request, cartao_id):
-    get_object_or_404(Flashcard, id=cartao_id).delete()
+    get_object_or_404(Flashcard.objects.do_usuario(request.user), id=cartao_id).delete()
     messages.success(request, 'Cartão excluído.')
     return voltar(request)
 
@@ -239,7 +243,7 @@ def excluir(request, cartao_id):
 def salvar_limite(request):
     limite = ler_id(request.POST.get('flashcards_novos_por_dia')) or 0
     if 1 <= limite <= 500:
-        perfil = Perfil.atual()
+        perfil = Perfil.de(request.user)
         perfil.flashcards_novos_por_dia = limite
         perfil.save()
         messages.success(request, f'Agora entram até {limite} cartões novos por dia.')
@@ -251,19 +255,20 @@ def salvar_limite(request):
 # ===== Revisão (tudo, uma disciplina ou um baralho) =====
 
 def revisar(request):
-    disciplina, topico = filtro_da_revisao(request.GET)
+    disciplina, topico = filtro_da_revisao(request.user, request.GET)
     return render(request, 'flashcards/revisar.html', {
         'filtro': disciplina,
         'topico': topico,
-        'para_revisar': memoria.para_revisar(disciplina, topico=topico),
+        'para_revisar': memoria.para_revisar(request.user, disciplina, topico=topico),
     })
 
 
-def estado_da_fila(disciplina, topico=None):
+def estado_da_fila(usuario, disciplina, topico=None):
     """O que a tela de revisão precisa: o próximo cartão (ou nenhum) e quantos faltam."""
     agora = timezone.now()
-    cartao = memoria.proximo_cartao(disciplina, agora, topico=topico)
-    dados = {'restantes': memoria.para_revisar(disciplina, agora, topico=topico), 'cartao': None, 'proxima': ''}
+    cartao = memoria.proximo_cartao(usuario, disciplina, agora, topico=topico)
+    dados = {'restantes': memoria.para_revisar(usuario, disciplina, agora, topico=topico), 'cartao': None,
+             'proxima': ''}
     if cartao:
         dados['cartao'] = {
             'id': cartao.id,
@@ -276,7 +281,7 @@ def estado_da_fila(disciplina, topico=None):
             'intervalos': memoria.intervalos(cartao, agora),
         }
     else:
-        proxima = memoria.proxima_revisao(disciplina, agora, topico=topico)
+        proxima = memoria.proxima_revisao(usuario, disciplina, agora, topico=topico)
         if proxima:
             dados['proxima'] = memoria.texto_intervalo(proxima - agora)
     return dados
@@ -284,13 +289,13 @@ def estado_da_fila(disciplina, topico=None):
 
 @require_GET
 def proximo(request):
-    return JsonResponse(estado_da_fila(*filtro_da_revisao(request.GET)))
+    return JsonResponse(estado_da_fila(request.user, *filtro_da_revisao(request.user, request.GET)))
 
 
 @require_POST
 def responder(request, cartao_id):
     """Chamada pelo JavaScript ao clicar em de novo / difícil / bom / fácil."""
-    cartao = get_object_or_404(Flashcard, id=cartao_id)
+    cartao = get_object_or_404(Flashcard.objects.do_usuario(request.user), id=cartao_id)
     try:
         dados = json.loads(request.body)
         nota = int(dados['nota'])
@@ -306,4 +311,4 @@ def responder(request, cartao_id):
     memoria.responder(cartao, nota, duracao_segundos=duracao if duracao and duracao > 0 else None)
 
     # A próxima carta vem do mesmo filtro da revisão (todas, uma disciplina ou um baralho)
-    return JsonResponse(estado_da_fila(*filtro_da_revisao(dados)))
+    return JsonResponse(estado_da_fila(request.user, *filtro_da_revisao(request.user, dados)))

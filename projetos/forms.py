@@ -1,9 +1,10 @@
 from django import forms
 
+from config.donos import SoDoUsuario
 from .models import EntradaDiario, Funcionalidade, Projeto, Tarefa
 
 
-class ProjetoForm(forms.ModelForm):
+class ProjetoForm(SoDoUsuario, forms.ModelForm):
     class Meta:
         model = Projeto
         fields = ['nome', 'descricao', 'status', 'tipo', 'data_inicio', 'data_fim', 'cor', 'tecnologias',

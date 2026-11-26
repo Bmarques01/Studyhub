@@ -1,6 +1,7 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from config.donos import DoUsuarioManager, campo_dono
 from estudos.models import Categoria, Disciplina, Periodo
 
 
@@ -8,6 +9,7 @@ class Grade(models.Model):
     """A grade curricular de um curso (ex.: Ciência da Computação na Unisinos).
     Fica ligada a uma categoria de Estudos do tipo graduação."""
 
+    dono = campo_dono()
     nome = models.CharField(max_length=150)
     instituicao = models.CharField(max_length=100, blank=True)
     categoria = models.OneToOneField(Categoria, on_delete=models.SET_NULL, null=True, blank=True,
@@ -16,6 +18,9 @@ class Grade(models.Model):
     horas_optativas = models.PositiveIntegerField(default=0)
     horas_transversais = models.PositiveIntegerField(default=0)
     horas_complementares = models.PositiveIntegerField(default=0)
+
+    CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     def __str__(self):
         return self.nome
@@ -55,6 +60,9 @@ class DisciplinaGrade(models.Model):
     # A disciplina correspondente em Estudos (tópicos, pomodoro, notas GA/GB...)
     disciplina = models.OneToOneField(Disciplina, on_delete=models.SET_NULL, null=True, blank=True,
                                       related_name='na_grade')
+
+    CAMINHO_DO_DONO = 'grade__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['semestre', 'codigo']

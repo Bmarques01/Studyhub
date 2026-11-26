@@ -12,7 +12,7 @@ DELTA = {'ops': [{'insert': 'BGP usa '}, {'insert': 'AS', 'attributes': {'bold':
 
 class CadernoTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
         self.redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
 
@@ -33,13 +33,13 @@ class CadernoTests(TestCase):
         self.assertEqual(Caderno.objects.get().disciplina, self.redes)
 
     def test_estante_filtra_por_disciplina(self):
-        Caderno.objects.create(nome='Redes', disciplina=self.redes)
-        Caderno.objects.create(nome='Ideias')
+        Caderno.objects.create(dono=self.usuario, nome='Redes', disciplina=self.redes)
+        Caderno.objects.create(dono=self.usuario, nome='Ideias')
         resposta = self.client.get(reverse('cadernos:index') + f'?disciplina={self.redes.id}')
         self.assertEqual([c.nome for c in resposta.context['cadernos']], ['Redes'])
 
     def test_salvamento_automatico(self):
-        pagina = Pagina.objects.create(caderno=Caderno.objects.create(nome='Redes', disciplina=self.redes))
+        pagina = Pagina.objects.create(caderno=Caderno.objects.create(dono=self.usuario, nome='Redes', disciplina=self.redes))
         resposta = self.salvar(pagina, titulo='Aula 3 – BGP', conteudo=DELTA, texto='BGP usa AS\n',
                                topico_id=str(self.bgp.id))
         self.assertEqual(resposta.status_code, 200)
@@ -48,25 +48,25 @@ class CadernoTests(TestCase):
         self.assertIn('BGP usa AS', pagina.texto)
 
     def test_conteudo_invalido_e_recusado(self):
-        pagina = Pagina.objects.create(caderno=Caderno.objects.create(nome='X'))
+        pagina = Pagina.objects.create(caderno=Caderno.objects.create(dono=self.usuario, nome='X'))
         self.assertEqual(self.salvar(pagina, conteudo='<script>alert(1)</script>').status_code, 400)
         self.assertEqual(self.salvar(pagina, conteudo={'ops': 'não é lista'}).status_code, 400)
 
     def test_topico_de_outra_disciplina_e_ignorado(self):
         outra = Disciplina.objects.create(categoria=self.redes.categoria, nome='BD')
-        pagina = Pagina.objects.create(caderno=Caderno.objects.create(nome='BD', disciplina=outra))
+        pagina = Pagina.objects.create(caderno=Caderno.objects.create(dono=self.usuario, nome='BD', disciplina=outra))
         self.salvar(pagina, topico_id=str(self.bgp.id))
         pagina.refresh_from_db()
         self.assertIsNone(pagina.topico)
 
     def test_titulo_vazio_vira_sem_titulo(self):
-        pagina = Pagina.objects.create(caderno=Caderno.objects.create(nome='X'))
+        pagina = Pagina.objects.create(caderno=Caderno.objects.create(dono=self.usuario, nome='X'))
         self.salvar(pagina, titulo='   ')
         pagina.refresh_from_db()
         self.assertEqual(pagina.titulo, 'Sem título')
 
     def test_pagina_mostra_editor_com_conteudo(self):
-        caderno = Caderno.objects.create(nome='Redes', disciplina=self.redes, papel='quadriculado', fonte='manuscrita')
+        caderno = Caderno.objects.create(dono=self.usuario, nome='Redes', disciplina=self.redes, papel='quadriculado', fonte='manuscrita')
         pagina = Pagina.objects.create(caderno=caderno, titulo='BGP', conteudo=DELTA)
         resposta = self.client.get(reverse('cadernos:pagina', args=[pagina.id]))
         self.assertContains(resposta, 'data-tela-cheia')
@@ -76,7 +76,7 @@ class CadernoTests(TestCase):
         self.assertContains(resposta, '▶ estudar isso')
 
     def test_abrir_caderno_vai_para_a_pagina_mais_recente(self):
-        caderno = Caderno.objects.create(nome='Redes')
+        caderno = Caderno.objects.create(dono=self.usuario, nome='Redes')
         Pagina.objects.create(caderno=caderno, titulo='Antiga')
         nova = Pagina.objects.create(caderno=caderno, titulo='Nova')
         self.salvar(nova, titulo='Nova editada')
@@ -84,7 +84,7 @@ class CadernoTests(TestCase):
         self.assertRedirects(resposta, reverse('cadernos:pagina', args=[nova.id]))
 
     def test_aparencia(self):
-        caderno = Caderno.objects.create(nome='Redes')
+        caderno = Caderno.objects.create(dono=self.usuario, nome='Redes')
         self.client.post(reverse('cadernos:editar_caderno', args=[caderno.id]), {
             'nome': 'Redes 2', 'disciplina': self.redes.id, 'cor_capa': '#123456', 'papel': 'pontilhado',
             'fonte': 'livro', 'cor_destaque': '#fff3a3', 'cor_titulos': '#5b4bd0'})
@@ -93,7 +93,7 @@ class CadernoTests(TestCase):
                          ('Redes 2', 'pontilhado', 'livro', self.redes))
 
     def test_excluir_pagina_e_caderno(self):
-        caderno = Caderno.objects.create(nome='Redes')
+        caderno = Caderno.objects.create(dono=self.usuario, nome='Redes')
         pagina = Pagina.objects.create(caderno=caderno)
         self.client.post(reverse('cadernos:excluir_pagina', args=[pagina.id]))
         self.assertFalse(Pagina.objects.exists())
@@ -101,7 +101,7 @@ class CadernoTests(TestCase):
         self.assertFalse(Caderno.objects.exists())
 
     def test_excluir_pela_lista_continua_na_pagina_aberta(self):
-        caderno = Caderno.objects.create(nome='Redes')
+        caderno = Caderno.objects.create(dono=self.usuario, nome='Redes')
         aberta = Pagina.objects.create(caderno=caderno, titulo='Aberta')
         outra = Pagina.objects.create(caderno=caderno, titulo='Rascunho')
         # a lista mostra uma lixeira para cada página
@@ -111,7 +111,7 @@ class CadernoTests(TestCase):
         self.assertRedirects(resposta, reverse('cadernos:pagina', args=[aberta.id]))
         self.assertFalse(Pagina.objects.filter(id=outra.id).exists())
         # "voltar" de outro caderno é ignorado
-        alheia = Pagina.objects.create(caderno=Caderno.objects.create(nome='Outro'))
+        alheia = Pagina.objects.create(caderno=Caderno.objects.create(dono=self.usuario, nome='Outro'))
         resposta = self.client.post(reverse('cadernos:excluir_pagina', args=[aberta.id]), {'voltar': alheia.id})
         self.assertRedirects(resposta, reverse('cadernos:caderno', args=[caderno.id]), target_status_code=200)
 
@@ -121,7 +121,7 @@ class CadernoTests(TestCase):
         self.assertContains(resposta, f'data-segunda-inicial="{self.bgp.id}"')
 
     def test_disciplina_mostra_link_dos_cadernos(self):
-        Caderno.objects.create(nome='Redes', disciplina=self.redes)
+        Caderno.objects.create(dono=self.usuario, nome='Redes', disciplina=self.redes)
         resposta = self.client.get(reverse('estudos:disciplina', args=[self.redes.id]))
         self.assertContains(resposta, f'/cadernos/?disciplina={self.redes.id}')
         self.assertContains(resposta, '1 caderno')
@@ -132,7 +132,7 @@ GUIA = '<!DOCTYPE html><html><head><title>Caderno de Redes &amp; BGP</title></he
 
 class MaterialTests(TestCase):
     def setUp(self):
-        self.caderno = Caderno.objects.create(nome='Redes')
+        self.caderno = Caderno.objects.create(dono=self.usuario, nome='Redes')
         self.url = reverse('cadernos:criar_material', args=[self.caderno.id])
 
     def test_colar_html_usa_o_titulo_do_material(self):

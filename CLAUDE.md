@@ -40,13 +40,28 @@ Abrir http://127.0.0.1:8000.
 - Todas as páginas exigem login: `LoginRequiredMiddleware` do Django em `config/settings.py`
   (`LOGIN_URL = 'entrar'`). Telas do próprio Django: `/entrar/`, `/sair/` (só POST, botão no menu),
   `/conta/senha/` (`config/contas.py`); templates em `templates/registration/`.
-- **Sem cadastro pelo site**, de propósito (é para ir para a internet). A conta é criada com
+- **Sem cadastro aberto**, de propósito (é para ir para a internet). A conta da Bruna é criada com
   `manage.py createsuperuser` em cada computador: as contas **não** vão no `enviar_dados` (o app `auth`
-  fica fora de `APPS`).
+  fica fora de `APPS`). Próximo passo combinado: cadastro **só por convite** (link que a Bruna gera), conta
+  nova já nasce com a grade de CC (`curso.importacao.importar_grade_cc`), e limite de gasto de IA por mês
+  para as outras contas.
+- **Várias contas, cada uma só vê o que é dela** (`config/donos.py`). Os models "de cima" têm `dono`
+  (Categoria, Projeto, Caderno, Evento, Grade, SessaoPomodoro, Geracao); `Perfil` é 1 por conta
+  (`usuario`, `Perfil.de(usuario)`). Todo model com dados declara `CAMINHO_DO_DONO` (ex.:
+  `'disciplina__categoria__dono'`) e usa `objects = DoUsuarioManager()`. **Regra:** toda consulta numa view
+  passa por `Model.objects.do_usuario(request.user)`, inclusive no `get_object_or_404` (id de outra conta →
+  404). Formulários com lista de escolha (disciplina, tópico...) ou que criam item "de cima" herdam
+  `SoDoUsuario` e recebem `usuario=request.user` (filtra as escolhas e põe o dono). Funções de apoio
+  que listam coisas recebem `usuario` (ex.: `opcoes_de_disciplina(usuario)`, `memoria.para_revisar(usuario,
+  ...)`, `calculo.pontos_fracos(usuario)`, `custo_do_mes(usuario)`). Model novo com dados → `dono` ou
+  `CAMINHO_DO_DONO` + entra no `config/test_isolamento.py` (outra conta tenta abrir/editar/apagar → 404).
+  As migrações `00xx_dono` deram os dados antigos à primeira conta de administradora (`config/migracoes.py`).
 - A sessão dura 60 dias e se renova a cada página (`SESSION_SAVE_EVERY_REQUEST`), para não cair no meio
   de um pomodoro.
 - Testes: os apps importam `TestCase` de `config/testes.py`, cujo cliente entra numa conta de teste
-  sozinho. Teste novo → usar esse `TestCase` (o `config/tests.py` usa o do Django para testar o login).
+  sozinho; `self.usuario` é essa conta (criar dados com `dono=self.usuario`, fora de métodos use
+  `conta_de_teste()`). Teste novo → usar esse `TestCase` (o `config/tests.py` usa o do Django para testar
+  o login).
 
 ## Dados entre computadores (sincronização)
 
@@ -63,6 +78,9 @@ no `.gitignore`). Lógica em `dashboard/sincronizacao.py`:
 - O pomodoro em andamento fica no `localStorage` do navegador e não é sincronizado.
 - `manage.py fazer_backup` continua existindo para um backup avulso em `backup/`.
 - Ids são preservados (o Studyhub continua sendo o projeto 1).
+- O dono vai no JSON pelo **nome** da conta (`use_natural_foreign_keys`); ao receber, tudo vira da conta
+  de administradora daquele computador (`para_esta_conta`, aceita também arquivos antigos sem dono) e a
+  comparação de "mudanças locais" ignora os campos de dono (`sem_donos`).
 - A lista de apps exportados é `APPS` em `dashboard/sincronizacao.py` (o `fazer_backup` usa a mesma).
   **App novo com dados → entra nessa lista.** Antes de usar o outro computador depois de uma mudança
   de código: `git pull`, `pip install -r requirements.txt`, `migrate` e só então `receber_dados`
@@ -83,7 +101,7 @@ no `.gitignore`). Lógica em `dashboard/sincronizacao.py`:
 | `pomodoro` | `SessaoPomodoro` (minutos + disciplina/tópico **ou** projeto/funcionalidade). Página do relógio e endpoint `registrar/` (JSON). |
 | `estudos` | `Categoria` (tipo: graduação → semestres letivos "2026/2", pós → módulos, outro → sem divisão) → `Periodo` → `Disciplina` (cor, notas GA/GB) → `Topico`. Página de cada disciplina com estatísticas e notas. Modo leitura + lápis por categoria para editar. |
 | `calendario` | `Evento` (prova, trabalho, entrega, outro), visão do mês e "próximos". |
-| `curso` | `Grade` + `DisciplinaGrade` (situação, pré-requisitos, nota final). % concluído por carga horária, mapa da grade, liberadas/travadas. Grade de CC da Unisinos em `grade_cc_unisinos.py`, comando `importar_grade`. |
+| `curso` | `Grade` + `DisciplinaGrade` (situação, pré-requisitos, nota final). % concluído por carga horária, mapa da grade, liberadas/travadas. Grade de CC da Unisinos em `grade_cc_unisinos.py`, importada por `importacao.importar_grade_cc(usuario)` (comando `importar_grade [--usuario nome]`). |
 | `projetos` | `Projeto` (tipo pessoal/trabalho, data de início e fim) → `Funcionalidade` (Kanban: backlog/a_fazer/fazendo/feito; tipo; prioridade; estimativa) → `Tarefa` (checklist); `EntradaDiario` (devlog). Arrastar e soltar salva coluna e ordem. |
 | `cadernos` | `Caderno` (capa, papel, fonte, cores; disciplina opcional) → `Pagina` (conteúdo em **Quill Delta JSON**, nunca HTML; salvamento automático). Página tem `tipo`: **escrita** ou **material** (guia pronto em HTML, ex.: feito pelo Claude, colado ou enviado como arquivo). O material roda num `iframe` com `sandbox="allow-scripts"` (sem `allow-same-origin`) servido por `paginas/<id>/material/` com CSP `sandbox` (isolado mesmo se aberto direto); o editor vira o bloco de anotações. Uma "ponte" injetada no `<head>` troca o `localStorage` (bloqueado no sandbox) por um que avisa o Studyhub via `postMessage` → salvo em `Pagina.armazenamento` (ex.: aulas marcadas como estudadas). |
 | `flashcards` | `Flashcard` (disciplina obrigatória, tópico opcional, frente/verso + memória do FSRS) → `Revisao` (nota 1–4, duração). `memoria.py` faz a ponte com a biblioteca `fsrs` (sem fuzzing, para o intervalo do botão ser o real) e monta a fila: vencidos primeiro, depois novos até `Perfil.flashcards_novos_por_dia` (20). `importacao.py` lê o texto colado (`F:` / `V:`). Tela inicial = uma caixa por disciplina (agrupadas por categoria · período; aparecem as do período atual, mesmo vazias, e as antigas só se tiverem cartões) → página da disciplina (`disciplina/<id>/`) com um bloco por **baralho**, que é o próprio `Topico` da disciplina (criar baralho = criar tópico). Janela "+ novo" (`_novo.html`): cartão / colar vários / baralho. Revisão de tudo, de uma disciplina ou de um baralho (`?topico=`), por JSON (`revisar/proximo/`, `<id>/responder/`) com atalhos espaço e 1–4. Tempo de revisão só conta se a Bruna ligar um pomodoro. |

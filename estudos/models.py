@@ -4,6 +4,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager, campo_dono
+
 validar_cor = RegexValidator(r'^#[0-9a-fA-F]{6}$', 'Use uma cor no formato #rrggbb.')
 
 
@@ -24,9 +26,14 @@ class Categoria(models.Model):
         'outro': '',
     }
 
+    dono = campo_dono()
     nome = models.CharField(max_length=100)
     tipo = models.CharField(max_length=10, choices=TIPOS, default='outro')
     criado_em = models.DateTimeField(auto_now_add=True)
+
+    # Quem é o dono (ver config/donos.py): aqui é o próprio campo; nos de baixo, o da categoria
+    CAMINHO_DO_DONO = 'dono'
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['criado_em']
@@ -63,6 +70,9 @@ class Periodo(models.Model):
     nome = models.CharField(max_length=100)
     ordem = models.PositiveIntegerField(default=0)  # define a ordem na tela
 
+    CAMINHO_DO_DONO = 'categoria__dono'
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['ordem', 'id']
         verbose_name = 'período'
@@ -93,6 +103,9 @@ class Disciplina(models.Model):
     cor = models.CharField(max_length=7, default='#e0609a', validators=[validar_cor])
     arquivada = models.BooleanField(default=False)  # some das listas, mas o histórico fica
     criada_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'categoria__dono'
+    objects = DoUsuarioManager()
 
     # Notas (de 0 a 10). Vazias até você lançar.
     nota_ga = models.DecimalField('Grau A', max_digits=4, decimal_places=2, null=True, blank=True,
@@ -142,6 +155,9 @@ class Topico(models.Model):
 
     disciplina = models.ForeignKey(Disciplina, on_delete=models.CASCADE, related_name='topicos')
     nome = models.CharField(max_length=150)
+
+    CAMINHO_DO_DONO = 'disciplina__categoria__dono'
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['nome']

@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager
 from estudos.models import Disciplina, Topico
 
 
@@ -34,6 +35,9 @@ class Flashcard(models.Model):
     primeira_revisao = models.DateTimeField(null=True, blank=True)  # vazio = cartão novo
     criado_em = models.DateTimeField(auto_now_add=True)
 
+    CAMINHO_DO_DONO = 'disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['criado_em', 'id']
 
@@ -59,6 +63,9 @@ class Revisao(models.Model):
     nota = models.PositiveSmallIntegerField(choices=NOTAS)
     revisada_em = models.DateTimeField(default=timezone.now)
     duracao_segundos = models.PositiveIntegerField(null=True, blank=True)  # tempo até responder
+
+    CAMINHO_DO_DONO = 'flashcard__disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['-revisada_em']

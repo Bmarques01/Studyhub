@@ -70,17 +70,17 @@ def ordem(linha):
     return (linha['dominio'] is None, linha['dominio'] or 0)
 
 
-def pontos_fracos():
-    """Lista de disciplinas (mais fraca primeiro), cada uma com seus tópicos (mais fraco primeiro).
+def pontos_fracos(usuario):
+    """Lista de disciplinas da conta (mais fraca primeiro), cada uma com seus tópicos (mais fraco primeiro).
     Só entram disciplinas e tópicos que já têm alguma resposta ou revisão."""
     # chave = (disciplina_id, topico_id ou None) → True/False, do mais novo para o mais antigo
     acertos = defaultdict(list)
-    for d, t, acertou in (Resposta.objects.order_by('-respondida_em', '-id')
+    for d, t, acertou in (Resposta.objects.do_usuario(usuario).order_by('-respondida_em', '-id')
                           .values_list('questao__disciplina_id', 'questao__topico_id', 'acertou')):
         acertos[(d, t)].append(acertou)
 
     lembrou = defaultdict(list)
-    for d, t, nota in (Revisao.objects.order_by('-revisada_em', '-id')
+    for d, t, nota in (Revisao.objects.do_usuario(usuario).order_by('-revisada_em', '-id')
                        .values_list('flashcard__disciplina_id', 'flashcard__topico_id', 'nota')):
         lembrou[(d, t)].append(nota > 1)  # 1 = "errei"
 
@@ -89,15 +89,15 @@ def pontos_fracos():
         return []
 
     # o que existe em cada tópico, para mostrar só os botões que fazem sentido
-    tem_questoes = set(Questao.objects.values_list('disciplina_id', 'topico_id'))
-    tem_cartoes = set(Flashcard.objects.values_list('disciplina_id', 'topico_id'))
+    tem_questoes = set(Questao.objects.do_usuario(usuario).values_list('disciplina_id', 'topico_id'))
+    tem_cartoes = set(Flashcard.objects.do_usuario(usuario).values_list('disciplina_id', 'topico_id'))
     erros = defaultdict(int)  # erros ainda no caderno (não dominados)
-    for chave in Erro.objects.filter(dominado_em__isnull=True).values_list(
+    for chave in Erro.objects.do_usuario(usuario).filter(dominado_em__isnull=True).values_list(
             'questao__disciplina_id', 'questao__topico_id'):
         erros[chave] += 1
 
-    disciplinas = Disciplina.objects.in_bulk({d for d, _ in chaves})
-    topicos = Topico.objects.in_bulk({t for _, t in chaves if t})
+    disciplinas = Disciplina.objects.do_usuario(usuario).in_bulk({d for d, _ in chaves})
+    topicos = Topico.objects.do_usuario(usuario).in_bulk({t for _, t in chaves if t})
 
     por_disciplina = defaultdict(list)
     for chave in chaves:

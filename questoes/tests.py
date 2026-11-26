@@ -69,7 +69,7 @@ class ImportacaoTests(TestCase):
 
 class Base(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação')
         self.redes = Disciplina.objects.create(nome='Redes', categoria=categoria)
         self.calculo = Disciplina.objects.create(nome='Cálculo', categoria=categoria)
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
@@ -98,7 +98,7 @@ class PaginasTests(Base):
 
     def test_nova_disciplina(self):
         # a janela oferece os períodos da graduação (e a categoria sem divisão, que vale ela mesma)
-        graduacao = Categoria.objects.create(nome='Graduação', tipo='graduacao')
+        graduacao = Categoria.objects.create(dono=self.usuario, nome='Graduação', tipo='graduacao')
         semestre = Periodo.objects.create(categoria=graduacao, nome='2026/2')
         resposta = self.client.get(reverse('questoes:index'))
         self.assertContains(resposta, f'value="p:{semestre.id}"')

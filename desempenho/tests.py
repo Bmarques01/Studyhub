@@ -13,7 +13,7 @@ from . import calculo
 
 class Base(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='Ciência da Computação')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação')
         self.redes = Disciplina.objects.create(nome='Redes', categoria=categoria)
         self.calculo = Disciplina.objects.create(nome='Cálculo', categoria=categoria)
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
@@ -39,7 +39,7 @@ class Base(TestCase):
 
 class CalculoTests(Base):
     def test_sem_dados_lista_vazia(self):
-        self.assertEqual(calculo.pontos_fracos(), [])
+        self.assertEqual(calculo.pontos_fracos(self.usuario), [])
 
     def test_porcentagens_e_ordem(self):
         self.responder(self.bgp, [True, False, False, False, True])        # 40%
@@ -47,7 +47,7 @@ class CalculoTests(Base):
         self.revisar(self.bgp, [1, 1, 3, 3, 3])                             # lembrou 60%
         self.responder(self.derivada, [True] * 7 + [False] * 3)            # 70%
 
-        grupos = calculo.pontos_fracos()
+        grupos = calculo.pontos_fracos(self.usuario)
         # Redes: questões (2+9)/15 = 73%, flashcards 60% → 67; Cálculo: 70 → Redes primeiro
         self.assertEqual([g['disciplina'] for g in grupos], [self.redes, self.calculo])
         redes = grupos[0]
@@ -68,28 +68,28 @@ class CalculoTests(Base):
     def test_poucos_dados_vao_para_o_fim(self):
         self.responder(self.bgp, [False, False])                 # só 2: não dá para dizer que é fraco
         self.responder(self.icmp, [True] * 5)
-        bgp = next(t for t in calculo.pontos_fracos()[0]['topicos'] if t['topico'] == self.bgp)
+        bgp = next(t for t in calculo.pontos_fracos(self.usuario)[0]['topicos'] if t['topico'] == self.bgp)
         self.assertIsNone(bgp['dominio'])
         self.assertEqual(bgp['situacao']['chave'], 'poucos')
         self.assertEqual(bgp['questoes']['quantidade'], 2)
-        self.assertEqual(calculo.pontos_fracos()[0]['topicos'][-1]['topico'], self.bgp)
+        self.assertEqual(calculo.pontos_fracos(self.usuario)[0]['topicos'][-1]['topico'], self.bgp)
 
     def test_so_as_respostas_recentes_contam(self):
         # 20 acertos recentes, 20 erros antigos: está bem agora e a setinha diz que subiu
         self.responder(self.bgp, [True] * 20 + [False] * 20)
-        bgp = calculo.pontos_fracos()[0]['topicos'][0]
+        bgp = calculo.pontos_fracos(self.usuario)[0]['topicos'][0]
         self.assertEqual(bgp['questoes']['pct'], 100)
         self.assertEqual(bgp['questoes']['tendencia'], 'subiu')
 
     def test_tendencia_caiu(self):
         self.responder(self.bgp, [False] * 10 + [True] * 10 + [True] * 20)
-        self.assertEqual(calculo.pontos_fracos()[0]['topicos'][0]['questoes']['tendencia'], 'caiu')
+        self.assertEqual(calculo.pontos_fracos(self.usuario)[0]['topicos'][0]['questoes']['tendencia'], 'caiu')
 
     def test_erros_no_caderno_e_botoes(self):
         questao = self.responder(self.bgp, [False] * 5)
         Erro.objects.create(questao=questao)
         Erro.objects.create(questao=self.responder(self.bgp, [False]), dominado_em=timezone.now())  # dominado: não conta
-        bgp = calculo.pontos_fracos()[0]['topicos'][0]
+        bgp = calculo.pontos_fracos(self.usuario)[0]['topicos'][0]
         self.assertEqual(bgp['erros'], 1)
         self.assertTrue(bgp['tem_questoes'])
         self.assertFalse(bgp['tem_cartoes'])
@@ -98,7 +98,7 @@ class CalculoTests(Base):
         self.responder(self.bgp, [False] * 5)        # 0%
         self.responder(self.icmp, [True] * 5)        # 100%: indo bem, não entra
         self.responder(self.derivada, [True, True, True, False, False])  # 60%
-        fracos = calculo.mais_fracos(calculo.pontos_fracos())
+        fracos = calculo.mais_fracos(calculo.pontos_fracos(self.usuario))
         self.assertEqual([t['topico'] for t in fracos], [self.bgp, self.derivada])
         self.assertEqual(fracos[0]['disciplina'], self.redes)
 

@@ -24,18 +24,18 @@ def semanas_do_mes(ano, mes):
     return calendar.Calendar(firstweekday=0).monthdatescalendar(ano, mes)
 
 
-def eventos_por_dia(inicio, fim):
-    """{data: [eventos]} entre duas datas."""
+def eventos_por_dia(usuario, inicio, fim):
+    """{data: [eventos da conta]} entre duas datas."""
     por_dia = defaultdict(list)
-    for evento in Evento.objects.filter(data__range=(inicio, fim)).select_related('disciplina'):
+    for evento in Evento.objects.do_usuario(usuario).filter(data__range=(inicio, fim)).select_related('disciplina'):
         por_dia[evento.data].append(evento)
     return por_dia
 
 
-def proximos_eventos(limite=8):
-    """Eventos pendentes de hoje em diante."""
+def proximos_eventos(usuario, limite=8):
+    """Eventos pendentes da conta, de hoje em diante."""
     hoje = timezone.localdate()
-    return (Evento.objects.filter(data__gte=hoje, concluido=False)
+    return (Evento.objects.do_usuario(usuario).filter(data__gte=hoje, concluido=False)
             .select_related('disciplina')[:limite])
 
 
@@ -66,7 +66,7 @@ def index(request):
     hoje = timezone.localdate()
     primeiro = ler_mes(request.GET.get('mes'))
     semanas = semanas_do_mes(primeiro.year, primeiro.month)
-    por_dia = eventos_por_dia(semanas[0][0], semanas[-1][-1])
+    por_dia = eventos_por_dia(request.user, semanas[0][0], semanas[-1][-1])
 
     mes_anterior = (primeiro - timedelta(days=1)).replace(day=1)
     proximo_mes = (primeiro + timedelta(days=32)).replace(day=1)
@@ -90,16 +90,16 @@ def index(request):
         'mes_anterior': mes_anterior,
         'proximo_mes': proximo_mes,
         'eh_mes_atual': (hoje.year, hoje.month) == (primeiro.year, primeiro.month),
-        'proximos': proximos_eventos(),
+        'proximos': proximos_eventos(request.user),
         'tipos': Evento.TIPOS,
-        'opcoes': opcoes_de_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
         'data_inicial': data_inicial,
     })
 
 
 @require_POST
 def criar(request):
-    form = EventoForm(request.POST)
+    form = EventoForm(request.POST, usuario=request.user)
     if form.is_valid():
         evento = form.save()
         messages.success(request, f'"{evento.titulo}" adicionado em {evento.data:%d/%m}.')
@@ -109,9 +109,9 @@ def criar(request):
 
 
 def editar(request, evento_id):
-    evento = get_object_or_404(Evento, id=evento_id)
+    evento = get_object_or_404(Evento.objects.do_usuario(request.user), id=evento_id)
     if request.method == 'POST':
-        form = EventoForm(request.POST, instance=evento)
+        form = EventoForm(request.POST, instance=evento, usuario=request.user)
         if form.is_valid():
             form.save()
             messages.success(request, 'Evento atualizado.')
@@ -120,13 +120,13 @@ def editar(request, evento_id):
     return render(request, 'calendario/editar.html', {
         'evento': evento,
         'tipos': Evento.TIPOS,
-        'opcoes': opcoes_de_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
     })
 
 
 @require_POST
 def excluir(request, evento_id):
-    evento = get_object_or_404(Evento, id=evento_id)
+    evento = get_object_or_404(Evento.objects.do_usuario(request.user), id=evento_id)
     evento.delete()
     messages.success(request, f'"{evento.titulo}" excluído.')
     return redirect(url_do_mes(evento.data))
@@ -134,7 +134,7 @@ def excluir(request, evento_id):
 
 @require_POST
 def alternar_concluido(request, evento_id):
-    evento = get_object_or_404(Evento, id=evento_id)
+    evento = get_object_or_404(Evento.objects.do_usuario(request.user), id=evento_id)
     evento.concluido = not evento.concluido
     evento.save(update_fields=['concluido'])
     return voltar(request, url_do_mes(evento.data))

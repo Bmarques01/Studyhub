@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager, campo_dono
 from cadernos.models import Pagina
 from estudos.models import Disciplina, Topico
 
@@ -23,6 +24,7 @@ class Geracao(models.Model):
         ('resumo', 'Resumo no caderno'),
     ]
 
+    dono = campo_dono()
     tipo = models.CharField(max_length=10, choices=TIPOS, default='questoes')
     criada_em = models.DateTimeField(auto_now_add=True)
     disciplina = models.ForeignKey(Disciplina, on_delete=models.SET_NULL, null=True, related_name='geracoes')
@@ -51,6 +53,9 @@ class Geracao(models.Model):
     # Resumo: a página de material criada no caderno
     pagina = models.ForeignKey(Pagina, on_delete=models.SET_NULL, null=True, blank=True, related_name='geracoes')
 
+    CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['-criada_em', '-id']
         verbose_name = 'geração com IA'
@@ -60,9 +65,9 @@ class Geracao(models.Model):
         return f'{self.material} ({self.criada_em:%d/%m/%Y})'
 
 
-def custo_do_mes(hoje=None):
-    """(total em dólares, quantas gerações) do mês atual."""
+def custo_do_mes(usuario, hoje=None):
+    """(total em dólares, quantas gerações) do mês atual, desta conta."""
     hoje = hoje or timezone.localdate()
-    do_mes = Geracao.objects.filter(criada_em__year=hoje.year, criada_em__month=hoje.month)
+    do_mes = Geracao.objects.do_usuario(usuario).filter(criada_em__year=hoje.year, criada_em__month=hoje.month)
     total = do_mes.aggregate(total=Sum('custo'))['total'] or Decimal('0')
     return total, do_mes.count()

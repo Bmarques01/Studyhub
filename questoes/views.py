@@ -20,10 +20,10 @@ ALTERNATIVAS_NO_FORMULARIO = 4  # espaços em branco ao escrever uma questão no
 
 # ===== Funções de apoio =====
 
-def acertos_por(campo, filtro=None):
-    """{id: {'respostas': n, 'acertos': n}} agrupando as respostas por `campo`
+def acertos_por(usuario, campo, filtro=None):
+    """{id: {'respostas': n, 'acertos': n}} agrupando as respostas da conta por `campo`
     (ex.: 'questao__disciplina' ou 'questao')."""
-    linhas = (Resposta.objects.filter(**(filtro or {})).values(campo)
+    linhas = (Resposta.objects.do_usuario(usuario).filter(**(filtro or {})).values(campo)
               .annotate(respostas=Count('id'), acertos=Count('id', filter=Q(acertou=True))).order_by())
     return {linha[campo]: linha for linha in linhas}
 
@@ -32,10 +32,10 @@ def porcentagem(acertos, total):
     return round(100 * acertos / total) if total else None
 
 
-def topicos_por_disciplina():
+def topicos_por_disciplina(usuario):
     """Para o JavaScript trocar a lista de tópicos quando muda a disciplina."""
     topicos = {}
-    for topico in Topico.objects.order_by('nome'):
+    for topico in Topico.objects.do_usuario(usuario).order_by('nome'):
         topicos.setdefault(topico.disciplina_id, []).append([topico.id, topico.nome])
     return topicos
 
@@ -61,13 +61,14 @@ def salvar_questao(questao, dados):
 # ===== Tela inicial: uma caixa por disciplina =====
 
 def index(request):
-    total_por_disciplina = dict(Questao.objects.values_list('disciplina').annotate(n=Count('id')).order_by())
-    acertos = acertos_por('questao__disciplina')
-    atuais = periodos_atuais()
+    total_por_disciplina = dict(Questao.objects.do_usuario(request.user).values_list('disciplina')
+                                .annotate(n=Count('id')).order_by())
+    acertos = acertos_por(request.user, 'questao__disciplina')
+    atuais = periodos_atuais(request.user)
 
     # Aparecem: as disciplinas que têm questões + as que você está cursando agora (mesmo vazias)
     disciplinas = [
-        d for d in Disciplina.objects.select_related('categoria', 'periodo')
+        d for d in Disciplina.objects.do_usuario(request.user).select_related('categoria', 'periodo')
         if d.id in total_por_disciplina or (not d.arquivada and (d.periodo_id is None or d.periodo_id in atuais))
     ]
     grupos = {}
@@ -84,7 +85,7 @@ def index(request):
         grupo['disciplinas'].append(d)
 
     # janela "+ disciplina": já vem escolhido o período que você está cursando
-    locais = locais_para_disciplina()
+    locais = locais_para_disciplina(request.user)
     atual = next((valor for valor, _ in locais if valor.startswith('p:') and int(valor[2:]) in atuais), '')
     return render(request, 'questoes/index.html', {
         'grupos': list(grupos.values()),
@@ -106,9 +107,10 @@ def nova_disciplina(request):
 # ===== Página de uma disciplina: as questões, separadas por tópico =====
 
 def disciplina(request, disciplina_id):
-    disciplina = get_object_or_404(Disciplina.objects.select_related('categoria', 'periodo'), id=disciplina_id)
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user).select_related('categoria', 'periodo'),
+                                   id=disciplina_id)
     questoes = list(disciplina.questoes.select_related('topico').prefetch_related('alternativas'))
-    acertos = acertos_por('questao', {'questao__disciplina': disciplina})
+    acertos = acertos_por(request.user, 'questao', {'questao__disciplina': disciplina})
     for questao in questoes:
         linha = acertos.get(questao.id, {'respostas': 0, 'acertos': 0})
         questao.respostas_feitas, questao.acertos = linha['respostas'], linha['acertos']
@@ -171,7 +173,7 @@ def valores_enviados(post):
 def formulario(request, questao=None):
     """Mesma tela para escrever uma questão nova e para editar."""
     if request.method == 'POST':
-        form = QuestaoForm(request.POST)
+        form = QuestaoForm(request.POST, usuario=request.user)
         if form.is_valid():
             salva = salvar_questao(questao or Questao(), form.cleaned_data)
             if questao:
@@ -206,11 +208,12 @@ def formulario(request, questao=None):
         'questao': questao,
         'valores': valores,
         'erros': erros,
-        'opcoes': opcoes_de_disciplina(),
-        'topicos': topicos_por_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
+        'topicos': topicos_por_disciplina(request.user),
         'tipos': Questao.TIPOS,
         'max_alternativas': MAX_ALTERNATIVAS,
-        'voltar': reverse('questoes:disciplina', args=[voltar]) if voltar and Disciplina.objects.filter(id=voltar).exists()
+        'voltar': reverse('questoes:disciplina', args=[voltar])
+        if voltar and Disciplina.objects.do_usuario(request.user).filter(id=voltar).exists()
         else reverse('questoes:index'),
     })
 
@@ -220,12 +223,12 @@ def nova(request):
 
 
 def editar(request, questao_id):
-    return formulario(request, get_object_or_404(Questao, id=questao_id))
+    return formulario(request, get_object_or_404(Questao.objects.do_usuario(request.user), id=questao_id))
 
 
 @require_POST
 def excluir(request, questao_id):
-    questao = get_object_or_404(Questao, id=questao_id)
+    questao = get_object_or_404(Questao.objects.do_usuario(request.user), id=questao_id)
     disciplina_id = questao.disciplina_id
     questao.delete()
     messages.success(request, 'Questão excluída.')
@@ -241,7 +244,7 @@ def importar(request):
     disciplina_id, topico_id = ler_id(request.GET.get('disciplina')), ler_id(request.GET.get('topico'))
 
     if request.method == 'POST':
-        form = ImportarForm(request.POST, request.FILES)
+        form = ImportarForm(request.POST, request.FILES, usuario=request.user)
         disciplina_id, topico_id = ler_id(request.POST.get('disciplina')), ler_id(request.POST.get('topico'))
         texto = request.POST.get('texto', '')
         if not form.is_valid():
@@ -265,8 +268,8 @@ def importar(request):
                     messages.error(request, 'Nenhuma questão encontrada. Confira o formato no exemplo ao lado.')
 
     return render(request, 'questoes/importar.html', {
-        'opcoes': opcoes_de_disciplina(),
-        'topicos': topicos_por_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
+        'topicos': topicos_por_disciplina(request.user),
         'disciplina_id': disciplina_id,
         'topico_id': topico_id,
         'texto': texto,
@@ -280,7 +283,7 @@ def importar(request):
 
 @require_POST
 def criar_questionario(request):
-    form = QuestionarioForm(request.POST)
+    form = QuestionarioForm(request.POST, usuario=request.user)
     if not form.is_valid():
         avisar_erros(request, form)
         return redirect('questoes:index')
@@ -307,7 +310,10 @@ def criar_questionario(request):
 def situacao_do_questionario(questionario):
     """(questões na ordem, respostas por questão, a próxima sem resposta ou None).
     Questões excluídas depois de o questionário começar são puladas."""
-    existentes = {q.id: q for q in Questao.objects.filter(id__in=questionario.questoes)
+    # só questões da mesma conta do questionário (por garantia: os ids guardados nunca são de outra conta)
+    dono = questionario.disciplina.categoria.dono_id
+    existentes = {q.id: q for q in Questao.objects.filter(id__in=questionario.questoes,
+                                                          disciplina__categoria__dono=dono)
                   .select_related('topico').prefetch_related('alternativas')}
     questoes = [existentes[i] for i in questionario.questoes if i in existentes]
     respostas = {r.questao_id: r for r in questionario.respostas.all()}
@@ -317,7 +323,8 @@ def situacao_do_questionario(questionario):
 
 def questionario(request, questionario_id):
     """Uma tela só, em 3 momentos: a pergunta, a correção (?ver=ID da resposta) e o resultado final."""
-    item = get_object_or_404(Questionario.objects.select_related('disciplina'), id=questionario_id)
+    item = get_object_or_404(Questionario.objects.do_usuario(request.user).select_related('disciplina'),
+                             id=questionario_id)
     questoes, respostas, proxima = situacao_do_questionario(item)
     contexto = {
         'item': item,
@@ -350,7 +357,7 @@ def questionario(request, questionario_id):
 
 @require_POST
 def responder(request, questionario_id):
-    item = get_object_or_404(Questionario, id=questionario_id)
+    item = get_object_or_404(Questionario.objects.do_usuario(request.user), id=questionario_id)
     questoes, respostas, proxima = situacao_do_questionario(item)
     voltar = redirect('questoes:questionario', questionario_id=item.id)
     # só vale responder a pergunta da vez (evita resposta dobrada com o "voltar" do navegador)
@@ -393,7 +400,7 @@ def ultima_resposta(questionario):
 def desfazer(request, questionario_id, resposta_id):
     """ "Cliquei errado": apaga a última resposta (e o que ela pôs no caderno de erros),
     e a questão volta a ser a da vez. Só a última, para não bagunçar a ordem do questionário."""
-    item = get_object_or_404(Questionario, id=questionario_id)
+    item = get_object_or_404(Questionario.objects.do_usuario(request.user), id=questionario_id)
     resposta = ultima_resposta(item)
     if resposta and resposta.id == resposta_id:
         with transaction.atomic():
@@ -407,7 +414,7 @@ def desfazer(request, questionario_id, resposta_id):
 @require_POST
 def refazer_erradas(request, questionario_id):
     """Um questionário novo só com as questões que você errou neste."""
-    item = get_object_or_404(Questionario, id=questionario_id)
+    item = get_object_or_404(Questionario.objects.do_usuario(request.user), id=questionario_id)
     erradas = list(item.respostas.filter(acertou=False, questao__isnull=False).values_list('questao_id', flat=True))
     if not erradas:
         return redirect('questoes:questionario', questionario_id=item.id)

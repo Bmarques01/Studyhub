@@ -24,9 +24,9 @@ HISTORICO = timedelta(weeks=40)  # quanto olhar para trás para contar a sequên
 
 # ===== Cálculos =====
 
-def minutos_por_dia(desde):
+def minutos_por_dia(usuario, desde):
     """{data: minutos estudados} de 'desde' até hoje, em uma única consulta ao banco."""
-    linhas = (SessaoPomodoro.objects
+    linhas = (SessaoPomodoro.objects.do_usuario(usuario)
               .filter(concluida_em__date__gte=desde)
               .annotate(dia=TruncDate('concluida_em'))  # data no fuso de São Paulo
               .values('dia')
@@ -155,12 +155,12 @@ def constancia(por_dia, periodo, hoje):
 MAX_FEITAS = 5  # funcionalidades "feitas no período" mostradas por projeto
 
 
-def resumo_dos_projetos(periodo, hoje):
+def resumo_dos_projetos(usuario, periodo, hoje):
     """Um resumo por projeto ativo: progresso, o que está fazendo, o que terminou no período,
     tempo de pomodoro no período e a última entrada do diário."""
     inicio, fim = periodo['inicio'], periodo['fim']
     resumos = []
-    for projeto in Projeto.objects.filter(status='ativo').order_by('criado_em'):
+    for projeto in Projeto.objects.do_usuario(usuario).filter(status='ativo').order_by('criado_em'):
         funcionalidades = projeto.funcionalidades.all()
         total = funcionalidades.count()
         feitas_total = funcionalidades.filter(status='feito').count()
@@ -191,14 +191,14 @@ def resumo_dos_projetos(periodo, hoje):
 def index(request):
     agora = timezone.localtime()
     hoje = agora.date()
-    perfil = Perfil.atual()
+    perfil = Perfil.de(request.user)
 
     inicio_semana = hoje - timedelta(days=hoje.weekday())  # segunda-feira
     inicio_mes = hoje.replace(day=1)
     inicio_mes_passado = (inicio_mes - timedelta(days=1)).replace(day=1)
     periodo = periodo_escolhido(request, hoje)  # o filtro: esta semana, semana passada...
 
-    por_dia = minutos_por_dia(min(hoje - HISTORICO, inicio_mes_passado, periodo['anterior_inicio']))
+    por_dia = minutos_por_dia(request.user, min(hoje - HISTORICO, inicio_mes_passado, periodo['anterior_inicio']))
 
     # --- Números do topo ---
     min_hoje = por_dia.get(hoje, 0)
@@ -222,7 +222,7 @@ def index(request):
 
     # --- Tempo por disciplina e projeto (segue o filtro) ---
     por_disciplina = list(
-        SessaoPomodoro.objects
+        SessaoPomodoro.objects.do_usuario(request.user)
         .filter(concluida_em__date__gte=periodo['inicio'], concluida_em__date__lte=periodo['fim'])
         .values('disciplina__nome', 'disciplina__cor', 'projeto__nome', 'projeto__cor')
         .annotate(total=Sum('duracao_minutos'))
@@ -236,7 +236,7 @@ def index(request):
     # Na semana, o mês de referência é o do último dia que já passou (a semana pode virar o mês)
     mes_referencia = periodo['inicio'] if periodo['tipo'] == 'mes' else min(periodo['fim'], hoje)
     semanas = semanas_do_mes(mes_referencia.year, mes_referencia.month)
-    eventos = eventos_por_dia(semanas[0][0], semanas[-1][-1])
+    eventos = eventos_por_dia(request.user, semanas[0][0], semanas[-1][-1])
     ordem_tipos = [valor for valor, _ in Evento.TIPOS]
     calendario_mes = [
         [{
@@ -254,7 +254,7 @@ def index(request):
     ]
 
     # --- Onde melhorar: os tópicos mais fracos (questionários e flashcards) ---
-    grupos_desempenho = desempenho.pontos_fracos()
+    grupos_desempenho = desempenho.pontos_fracos(request.user)
 
     if agora.hour < 12:
         saudacao = 'Bom dia'
@@ -287,13 +287,13 @@ def index(request):
         'dias_semana': DIAS_SEMANA,
         'por_disciplina': por_disciplina,
         'calendario_mes': calendario_mes,
-        'proximos': proximos_eventos(limite=5),
+        'proximos': proximos_eventos(request.user, limite=5),
         'periodo': periodo,
         'opcoes_periodo': periodos.OPCOES,
         'mes_referencia': mes_referencia,
-        'projetos': resumo_dos_projetos(periodo, hoje),
-        'tem_flashcards': Flashcard.objects.exists(),
-        'flashcards_hoje': memoria.para_revisar(),
+        'projetos': resumo_dos_projetos(request.user, periodo, hoje),
+        'tem_flashcards': Flashcard.objects.do_usuario(request.user).exists(),
+        'flashcards_hoje': memoria.para_revisar(request.user),
         'fracos': desempenho.mais_fracos(grupos_desempenho),
         'tem_resultados': bool(grupos_desempenho),
         'bom_desempenho': desempenho.BOM,
@@ -302,7 +302,7 @@ def index(request):
 
 @require_POST
 def salvar_meta(request):
-    perfil = Perfil.atual()
+    perfil = Perfil.de(request.user)
     try:
         horas_meta = int(request.POST.get('meta_semanal_horas', ''))
     except ValueError:

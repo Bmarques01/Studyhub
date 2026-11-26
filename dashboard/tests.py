@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from config.testes import TestCase
+from config.testes import TestCase, conta_de_teste
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,7 +15,7 @@ from .views import comparacao, escala, nivel_do_dia, sequencia_de_dias
 
 def criar_sessao(minutos, dias_atras=0, disciplina=None):
     """Cria uma sessão e "volta no tempo" a data dela."""
-    sessao = SessaoPomodoro.objects.create(duracao_minutos=minutos, disciplina=disciplina)
+    sessao = SessaoPomodoro.objects.create(dono=conta_de_teste(), duracao_minutos=minutos, disciplina=disciplina)
     momento = timezone.now() - timedelta(days=dias_atras)
     SessaoPomodoro.objects.filter(id=sessao.id).update(concluida_em=momento)
     return sessao
@@ -51,11 +52,11 @@ class DashboardTests(TestCase):
     def test_pagina_vazia_abre(self):
         resposta = self.client.get(reverse('dashboard:index'))
         self.assertEqual(resposta.status_code, 200)
-        self.assertContains(resposta, 'Bruna')
+        self.assertContains(resposta, 'teste')  # sem nome no perfil: o nome da conta
         self.assertContains(resposta, 'Nenhum pomodoro esta semana')  # filtro padrão
 
     def test_mostra_totais_e_disciplinas(self):
-        categoria = Categoria.objects.create(nome='Cloud Computing')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Cloud Computing')
         k8s = Disciplina.objects.create(categoria=categoria, nome='Kubernetes', cor='#a77bf3')
         criar_sessao(50, disciplina=k8s)
         criar_sessao(25)
@@ -68,14 +69,14 @@ class DashboardTests(TestCase):
 
     def test_salvar_meta(self):
         self.client.post(reverse('dashboard:salvar_meta'), {'meta_semanal_horas': '15'})
-        self.assertEqual(Perfil.atual().meta_semanal_horas, 15)
+        self.assertEqual(Perfil.de(self.usuario).meta_semanal_horas, 15)
 
         self.client.post(reverse('dashboard:salvar_meta'), {'meta_semanal_horas': '0'})  # inválido
         self.client.post(reverse('dashboard:salvar_meta'), {'meta_semanal_horas': 'abc'})  # inválido
-        self.assertEqual(Perfil.atual().meta_semanal_horas, 15)
+        self.assertEqual(Perfil.de(self.usuario).meta_semanal_horas, 15)
 
     def test_porcentagem_da_meta(self):
-        Perfil.objects.create(pk=1, meta_semanal_horas=1)
+        Perfil.objects.create(usuario=self.usuario, meta_semanal_horas=1)
         criar_sessao(30)
         resposta = self.client.get(reverse('dashboard:index'))
         self.assertEqual(resposta.context['meta_pct'], 50)
@@ -140,7 +141,7 @@ class PeriodoTests(TestCase):
         self.assertEqual((len(semanas), resumo['dias_passados'], resumo['maior']), (1, 4, None))
 
     def test_filtro_muda_disciplinas_e_fica_guardado(self):
-        categoria = Categoria.objects.create(nome='CC')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='CC')
         redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
         hoje = timezone.localdate()
         dias_ate_mes_passado = (hoje - (hoje.replace(day=1) - timedelta(days=1)).replace(day=1)).days
@@ -157,8 +158,8 @@ class PeriodoTests(TestCase):
 
     def test_resumo_dos_projetos(self):
         from projetos.models import EntradaDiario, Funcionalidade, Projeto
-        studyhub = Projeto.objects.create(nome='Studyhub', status='ativo')
-        Projeto.objects.create(nome='Projeto pausado', status='pausado')
+        studyhub = Projeto.objects.create(dono=self.usuario, nome='Studyhub', status='ativo')
+        Projeto.objects.create(dono=self.usuario, nome='Projeto pausado', status='pausado')
         agora = timezone.now()
         Funcionalidade.objects.create(projeto=studyhub, titulo='Flashcards', status='feito', concluida_em=agora)
         Funcionalidade.objects.create(projeto=studyhub, titulo='Antiga', status='feito',
@@ -166,7 +167,7 @@ class PeriodoTests(TestCase):
         Funcionalidade.objects.create(projeto=studyhub, titulo='Questionário', status='fazendo')
         Funcionalidade.objects.create(projeto=studyhub, titulo='Planejador', status='backlog')
         EntradaDiario.objects.create(projeto=studyhub, fiz='Fiz os flashcards')
-        SessaoPomodoro.objects.create(duracao_minutos=50, projeto=studyhub)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=50, projeto=studyhub)
 
         resposta = self.client.get(reverse('dashboard:index') + '?periodo=semana')
         resumo, = resposta.context['projetos']  # o pausado não aparece
@@ -179,7 +180,7 @@ class PeriodoTests(TestCase):
 
     def test_feitas_mostra_no_maximo_cinco(self):
         from projetos.models import Funcionalidade, Projeto
-        projeto = Projeto.objects.create(nome='Studyhub', status='ativo')
+        projeto = Projeto.objects.create(dono=self.usuario, nome='Studyhub', status='ativo')
         for i in range(7):
             Funcionalidade.objects.create(projeto=projeto, titulo=f'F{i}', status='feito', concluida_em=timezone.now())
         resposta = self.client.get(reverse('dashboard:index') + '?periodo=semana')
@@ -198,8 +199,8 @@ class BackupTests(TestCase):
         from django.core.management import call_command
         from django.test import override_settings
 
-        Perfil.objects.create(pk=1, meta_semanal_horas=12)
-        SessaoPomodoro.objects.create(duracao_minutos=25)
+        Perfil.objects.create(usuario=self.usuario, meta_semanal_horas=12)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=25)
         with tempfile.TemporaryDirectory() as pasta, override_settings(BASE_DIR=Path(pasta)):
             call_command('fazer_backup', stdout=io.StringIO())
             arquivo = next((Path(pasta) / 'backup').glob('studyhub-*.json'))
@@ -211,7 +212,7 @@ class BackupTests(TestCase):
             SessaoPomodoro.objects.all().delete()
             Perfil.objects.all().delete()
             call_command('loaddata', str(arquivo), verbosity=0)
-        self.assertEqual(Perfil.atual().meta_semanal_horas, 12)
+        self.assertEqual(Perfil.de(self.usuario).meta_semanal_horas, 12)
         self.assertEqual(SessaoPomodoro.objects.count(), 1)
 
 
@@ -227,9 +228,11 @@ class SincronizacaoTests(TestCase):
         self.raiz = Path(self.temp.name)
         self.repo = self.raiz / 'remoto.git'
         subprocess.run(['git', 'init', '--bare', '-q', str(self.repo)], check=True)
-        categoria = Categoria.objects.create(nome='Ciência da Computação', tipo='graduacao')
+        # a sincronização usa a conta de administradora do computador
+        get_user_model().objects.filter(id=self.usuario.id).update(is_superuser=True)
+        categoria = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
         self.redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
-        SessaoPomodoro.objects.create(duracao_minutos=25, disciplina=self.redes)
+        SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=25, disciplina=self.redes)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -256,10 +259,10 @@ class SincronizacaoTests(TestCase):
         with self.computador('notebook'):
             enviar()
         with self.computador('desktop'):
-            SessaoPomodoro.objects.create(duracao_minutos=50)
+            SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=50)
             enviar(forcar=True)  # o desktop envia algo novo
         with self.computador('notebook'):
-            SessaoPomodoro.objects.create(duracao_minutos=10)
+            SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=10)
             with self.assertRaisesMessage(ErroSincronizacao, 'receber_dados'):
                 enviar()
 
@@ -267,7 +270,7 @@ class SincronizacaoTests(TestCase):
         from .sincronizacao import ErroSincronizacao, enviar, receber
         with self.computador('notebook'):
             enviar()
-            SessaoPomodoro.objects.create(duracao_minutos=10)  # mudança local não enviada
+            SessaoPomodoro.objects.create(dono=self.usuario, duracao_minutos=10)  # mudança local não enviada
             with self.assertRaisesMessage(ErroSincronizacao, 'enviar_dados'):
                 receber()
             self.assertIn('recebidos', receber(forcar=True))  # descarta a mudança local
@@ -279,6 +282,37 @@ class SincronizacaoTests(TestCase):
             enviar()
         with self.computador('desktop'):
             with self.assertRaisesMessage(ErroSincronizacao, '--forcar'):
+                receber()
+
+    def test_outro_computador_com_outra_conta(self):
+        """Em cada computador a conta tem um número (id) diferente: o que chega vira da conta de lá."""
+        from .sincronizacao import apagar_dados, enviar, receber, tem_mudancas_locais
+        with self.computador('notebook'):
+            enviar()
+        apagar_dados()
+        get_user_model().objects.filter(id=self.usuario.id).update(is_superuser=False)
+        outra = get_user_model().objects.create_superuser('bruna-desktop', password='x')
+        with self.computador('desktop'):
+            self.assertIn('recebidos', receber())
+            self.assertFalse(tem_mudancas_locais())  # o dono diferente não conta como mudança
+        sessao = SessaoPomodoro.objects.get()
+        self.assertEqual(sessao.dono, outra)
+        self.assertEqual(sessao.disciplina.categoria.dono, outra)
+
+    def test_arquivo_antigo_sem_dono(self):
+        """Um arquivo enviado antes das contas (sem o campo dono) também é recebido."""
+        from .sincronizacao import para_esta_conta
+        itens = para_esta_conta([{'model': 'estudos.categoria', 'pk': 1, 'fields': {'nome': 'CC'}},
+                                 {'model': 'estudos.disciplina', 'pk': 1, 'fields': {'nome': 'Redes'}}],
+                                self.usuario)
+        self.assertEqual(itens[0]['fields']['dono'], self.usuario.id)
+        self.assertNotIn('dono', itens[1]['fields'])  # a disciplina não tem dono próprio (é o da categoria)
+
+    def test_sem_conta_pede_createsuperuser(self):
+        from .sincronizacao import ErroSincronizacao, receber
+        get_user_model().objects.filter(id=self.usuario.id).update(is_superuser=False)
+        with self.computador('desktop'):
+            with self.assertRaisesMessage(ErroSincronizacao, 'createsuperuser'):
                 receber()
 
     def test_repositorio_vazio(self):

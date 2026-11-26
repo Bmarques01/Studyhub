@@ -90,31 +90,33 @@ def intervalos(cartao, agora=None):
 
 # ===== Fila do dia =====
 
-def novos_feitos_hoje():
+# Todas recebem a conta (usuario): cada conta tem os seus cartões e o seu limite de novos por dia.
+
+def novos_feitos_hoje(usuario):
     """Quantos cartões novos você viu pela primeira vez hoje (contam para o limite diário)."""
-    return Flashcard.objects.filter(primeira_revisao__date=timezone.localdate()).count()
+    return Flashcard.objects.do_usuario(usuario).filter(primeira_revisao__date=timezone.localdate()).count()
 
 
-def vagas_de_novos():
-    return max(0, Perfil.atual().flashcards_novos_por_dia - novos_feitos_hoje())
+def vagas_de_novos(usuario):
+    return max(0, Perfil.de(usuario).flashcards_novos_por_dia - novos_feitos_hoje(usuario))
 
 
-def do_filtro(disciplina=None, topico=None):
-    """Os cartões de uma disciplina, de um baralho (tópico) ou todos."""
-    cartoes = Flashcard.objects.all()
+def do_filtro(usuario, disciplina=None, topico=None):
+    """Os cartões de uma disciplina, de um baralho (tópico) ou todos os da conta."""
+    cartoes = Flashcard.objects.do_usuario(usuario)
     if topico:
         return cartoes.filter(topico=topico)
     return cartoes.filter(disciplina=disciplina) if disciplina else cartoes
 
 
-def proximo_cartao(disciplina=None, agora=None, topico=None):
+def proximo_cartao(usuario, disciplina=None, agora=None, topico=None):
     """Qual cartão mostrar agora: primeiro os vencidos, depois os novos (se ainda houver vaga hoje)."""
     agora = agora or timezone.now()
-    cartoes = do_filtro(disciplina, topico)
+    cartoes = do_filtro(usuario, disciplina, topico)
     vistos = cartoes.filter(primeira_revisao__isnull=False)
 
     cartao = vistos.filter(vencimento__lte=agora).order_by('vencimento', 'id').first()
-    if not cartao and vagas_de_novos():
+    if not cartao and vagas_de_novos(usuario):
         cartao = cartoes.filter(primeira_revisao__isnull=True).order_by('criado_em', 'id').first()
     if not cartao:
         cartao = (vistos.filter(estado__in=[1, 3], vencimento__lte=agora + ANTECIPAR)
@@ -122,30 +124,30 @@ def proximo_cartao(disciplina=None, agora=None, topico=None):
     return cartao
 
 
-def para_revisar(disciplina=None, agora=None, topico=None):
+def para_revisar(usuario, disciplina=None, agora=None, topico=None):
     """Quantos cartões estão esperando agora (vencidos + novos dentro do limite)."""
     agora = agora or timezone.now()
-    cartoes = do_filtro(disciplina, topico)
+    cartoes = do_filtro(usuario, disciplina, topico)
     vencidos = cartoes.filter(primeira_revisao__isnull=False, vencimento__lte=agora).count()
     novos = cartoes.filter(primeira_revisao__isnull=True).count()
-    return vencidos + min(novos, vagas_de_novos())
+    return vencidos + min(novos, vagas_de_novos(usuario))
 
 
-def resumo_por_disciplina(agora=None):
-    """{disciplina_id: {'total', 'para_revisar'}} de todas as disciplinas que têm cartões."""
-    return resumo(Flashcard.objects.all(), 'disciplina', agora)
+def resumo_por_disciplina(usuario, agora=None):
+    """{disciplina_id: {'total', 'para_revisar'}} de todas as disciplinas da conta que têm cartões."""
+    return resumo(usuario, Flashcard.objects.do_usuario(usuario), 'disciplina', agora)
 
 
-def resumo_por_baralho(disciplina, agora=None):
+def resumo_por_baralho(usuario, disciplina, agora=None):
     """{topico_id: {'total', 'para_revisar'}} dos baralhos de uma disciplina (None = sem baralho)."""
-    return resumo(Flashcard.objects.filter(disciplina=disciplina), 'topico', agora)
+    return resumo(usuario, Flashcard.objects.do_usuario(usuario).filter(disciplina=disciplina), 'topico', agora)
 
 
-def resumo(cartoes, campo, agora=None):
+def resumo(usuario, cartoes, campo, agora=None):
     """Conta, para cada valor de `campo`, quantos cartões existem e quantos estão para revisar.
     Os novos entram até o limite do dia (o mesmo limite vale para cada grupo)."""
     agora = agora or timezone.now()
-    vagas = vagas_de_novos()
+    vagas = vagas_de_novos(usuario)
     linhas = (cartoes.values(campo)
               .annotate(total=Count('id'),
                         vencidos=Count('id', filter=Q(primeira_revisao__isnull=False,
@@ -159,9 +161,9 @@ def resumo(cartoes, campo, agora=None):
     }
 
 
-def proxima_revisao(disciplina=None, agora=None, topico=None):
+def proxima_revisao(usuario, disciplina=None, agora=None, topico=None):
     """Quando vence o próximo cartão (para a tela de "acabou por hoje"). None se não houver."""
     agora = agora or timezone.now()
-    cartao = (do_filtro(disciplina, topico).filter(primeira_revisao__isnull=False, vencimento__gt=agora)
+    cartao = (do_filtro(usuario, disciplina, topico).filter(primeira_revisao__isnull=False, vencimento__gt=agora)
               .order_by('vencimento').first())
     return cartao.vencimento if cartao else None

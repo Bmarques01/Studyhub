@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager, campo_dono
 from estudos.models import Disciplina
 
 
@@ -14,6 +15,7 @@ class Evento(models.Model):
         ('outro', 'Outro'),
     ]
 
+    dono = campo_dono()
     titulo = models.CharField(max_length=150)
     tipo = models.CharField(max_length=10, choices=TIPOS, default='prova')
     data = models.DateField()
@@ -23,6 +25,9 @@ class Evento(models.Model):
     descricao = models.TextField(blank=True)
     concluido = models.BooleanField(default=False)
     criado_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         # sem hora vem antes; depois por horário

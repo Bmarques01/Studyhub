@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 
+from config.donos import DoUsuarioManager
 from estudos.models import Disciplina, Topico
 
 
@@ -23,6 +24,9 @@ class Questao(models.Model):
     resposta = models.TextField(blank=True)
     explicacao = models.TextField(blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['criada_em', 'id']
@@ -48,6 +52,9 @@ class Alternativa(models.Model):
     correta = models.BooleanField(default=False)
     ordem = models.PositiveSmallIntegerField(default=0)  # 0 = A, 1 = B...
 
+    CAMINHO_DO_DONO = 'questao__disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
+
     class Meta:
         ordering = ['ordem', 'id']
 
@@ -69,6 +76,9 @@ class Questionario(models.Model):
     de_erros = models.BooleanField(default=False)  # revisão do caderno de erros
     questoes = models.JSONField(default=list)  # ids das questões, na ordem em que aparecem
     criado_em = models.DateTimeField(auto_now_add=True)
+
+    CAMINHO_DO_DONO = 'disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['-criado_em', '-id']
@@ -93,6 +103,9 @@ class Resposta(models.Model):
     resposta_dada = models.TextField(blank=True)  # a letra, "V"/"F" ou o texto escrito
     acertou = models.BooleanField()
     respondida_em = models.DateTimeField(default=timezone.now)
+
+    CAMINHO_DO_DONO = 'questao__disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['respondida_em', 'id']
@@ -122,6 +135,9 @@ class Erro(models.Model):
     criado_em = models.DateTimeField(default=timezone.now)
     errou_em = models.DateTimeField(default=timezone.now)  # o erro mais recente
     dominado_em = models.DateTimeField(null=True, blank=True)  # None = ainda na lista
+
+    CAMINHO_DO_DONO = 'questao__disciplina__categoria__dono'  # quem é o dono (ver config/donos.py)
+    objects = DoUsuarioManager()
 
     class Meta:
         ordering = ['-errou_em', '-id']

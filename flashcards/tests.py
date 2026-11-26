@@ -43,7 +43,7 @@ class ImportacaoTests(TestCase):
 
 class MemoriaTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='CC', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='CC', tipo='graduacao')
         self.redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
         self.so = Disciplina.objects.create(categoria=categoria, nome='Sistemas Operacionais')
         self.agora = timezone.now()
@@ -83,41 +83,41 @@ class MemoriaTests(TestCase):
         self.assertEqual(vencimentos, sorted(vencimentos))
 
     def test_limite_de_novos_por_dia(self):
-        perfil = Perfil.atual()
+        perfil = Perfil.de(self.usuario)
         perfil.flashcards_novos_por_dia = 2
         perfil.save()
         cartoes = self.criar(n=3)
-        self.assertEqual(memoria.para_revisar(), 2)
+        self.assertEqual(memoria.para_revisar(self.usuario), 2)
         memoria.responder(cartoes[0], 4)  # um novo visto hoje (fácil: só volta em dias)
-        self.assertEqual(memoria.vagas_de_novos(), 1)
-        self.assertEqual(memoria.para_revisar(), 1)
+        self.assertEqual(memoria.vagas_de_novos(self.usuario), 1)
+        self.assertEqual(memoria.para_revisar(self.usuario), 1)
         memoria.responder(cartoes[1], 4)
-        self.assertEqual(memoria.para_revisar(), 0)
-        self.assertIsNone(memoria.proximo_cartao())  # o 3º fica para amanhã
+        self.assertEqual(memoria.para_revisar(self.usuario), 0)
+        self.assertIsNone(memoria.proximo_cartao(self.usuario))  # o 3º fica para amanhã
 
     def test_vencidos_vem_antes_dos_novos(self):
         antigo, novo = self.criar(n=2)
         memoria.responder(antigo, 3, agora=self.agora - timedelta(hours=1))  # venceu há 50 min
-        self.assertEqual(memoria.proximo_cartao(agora=self.agora), antigo)
+        self.assertEqual(memoria.proximo_cartao(self.usuario, agora=self.agora), antigo)
 
     def test_aprendendo_aparece_antes_da_hora_se_nao_houver_mais_nada(self):
         cartao, = self.criar()
         memoria.responder(cartao, 1, agora=self.agora)  # de novo: volta em 1 min
-        self.assertEqual(memoria.proximo_cartao(agora=self.agora), cartao)
-        self.assertEqual(memoria.para_revisar(agora=self.agora), 0)  # mas não conta como "vencido"
+        self.assertEqual(memoria.proximo_cartao(self.usuario, agora=self.agora), cartao)
+        self.assertEqual(memoria.para_revisar(self.usuario, agora=self.agora), 0)  # mas não conta como "vencido"
 
     def test_filtro_e_resumo_por_disciplina(self):
         self.criar(self.redes, n=2)
         self.criar(self.so, n=1)
-        self.assertEqual(memoria.para_revisar(self.so), 1)
-        resumo = memoria.resumo_por_disciplina()
+        self.assertEqual(memoria.para_revisar(self.usuario, self.so), 1)
+        resumo = memoria.resumo_por_disciplina(self.usuario)
         self.assertEqual(resumo[self.redes.id], {'total': 2, 'para_revisar': 2})
         self.assertEqual(resumo[self.so.id], {'total': 1, 'para_revisar': 1})
 
 
 class PaginasTests(TestCase):
     def setUp(self):
-        categoria = Categoria.objects.create(nome='CC', tipo='graduacao')
+        categoria = Categoria.objects.create(dono=self.usuario, nome='CC', tipo='graduacao')
         self.redes = Disciplina.objects.create(categoria=categoria, nome='Redes 2')
         self.so = Disciplina.objects.create(categoria=categoria, nome='Sistemas Operacionais')
         self.bgp = Topico.objects.create(disciplina=self.redes, nome='BGP')
@@ -242,9 +242,9 @@ class PaginasTests(TestCase):
 
     def test_salvar_limite(self):
         self.client.post(reverse('flashcards:salvar_limite'), {'flashcards_novos_por_dia': '35'})
-        self.assertEqual(Perfil.atual().flashcards_novos_por_dia, 35)
+        self.assertEqual(Perfil.de(self.usuario).flashcards_novos_por_dia, 35)
         self.client.post(reverse('flashcards:salvar_limite'), {'flashcards_novos_por_dia': '0'})
-        self.assertEqual(Perfil.atual().flashcards_novos_por_dia, 35)
+        self.assertEqual(Perfil.de(self.usuario).flashcards_novos_por_dia, 35)
 
     def test_revisao_pelo_json(self):
         a = Flashcard.objects.create(disciplina=self.redes, frente='a', verso='b', topico=self.bgp)

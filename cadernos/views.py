@@ -20,24 +20,24 @@ TAMANHO_MAXIMO = 2_000_000  # ~2 MB de conteúdo por página
 
 
 def index(request):
-    cadernos = (Caderno.objects.select_related('disciplina')
+    cadernos = (Caderno.objects.do_usuario(request.user).select_related('disciplina')
                 .annotate(total_paginas=Count('paginas')).order_by('-atualizado_em'))
     filtro = None
     pedida = request.GET.get('disciplina', '')
     if pedida.isdigit():
-        filtro = Disciplina.objects.filter(id=pedida).first()
+        filtro = Disciplina.objects.do_usuario(request.user).filter(id=pedida).first()
         if filtro:
             cadernos = cadernos.filter(disciplina=filtro)
     return render(request, 'cadernos/index.html', {
         'cadernos': cadernos,
         'filtro': filtro,
-        'opcoes': opcoes_de_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
     })
 
 
 @require_POST
 def criar_caderno(request):
-    form = NovoCadernoForm(request.POST)
+    form = NovoCadernoForm(request.POST, usuario=request.user)
     if not form.is_valid():
         avisar_erros(request, form)
         return redirect('cadernos:index')
@@ -48,34 +48,35 @@ def criar_caderno(request):
 
 def caderno(request, caderno_id):
     """Abrir um caderno = abrir a página mais recente dele (ou mostrar o caderno vazio)."""
-    item = get_object_or_404(Caderno, id=caderno_id)
+    item = get_object_or_404(Caderno.objects.do_usuario(request.user), id=caderno_id)
     pagina = item.paginas.order_by('-atualizada_em').first()
     if pagina:
         return redirect('cadernos:pagina', pagina_id=pagina.id)
-    return render(request, 'cadernos/pagina.html', contexto_do_caderno(item, None))
+    return render(request, 'cadernos/pagina.html', contexto_do_caderno(request.user, item, None))
 
 
-def contexto_do_caderno(item, pagina):
+def contexto_do_caderno(usuario, item, pagina):
     return {
         'caderno': item,
         'pagina': pagina,
         'paginas': item.paginas.only('id', 'titulo', 'tipo', 'atualizada_em', 'criada_em'),
         'topicos': item.disciplina.topicos.all() if item.disciplina else [],
-        'form': CadernoForm(instance=item),
+        'form': CadernoForm(instance=item, usuario=usuario),
         'papeis': Caderno.PAPEIS,
         'fontes': Caderno.FONTES,
-        'opcoes': opcoes_de_disciplina(),
+        'opcoes': opcoes_de_disciplina(usuario),
     }
 
 
 def pagina(request, pagina_id):
-    item = get_object_or_404(Pagina.objects.select_related('caderno__disciplina', 'topico'), id=pagina_id)
-    return render(request, 'cadernos/pagina.html', contexto_do_caderno(item.caderno, item))
+    item = get_object_or_404(Pagina.objects.do_usuario(request.user).select_related('caderno__disciplina', 'topico'),
+                             id=pagina_id)
+    return render(request, 'cadernos/pagina.html', contexto_do_caderno(request.user, item.caderno, item))
 
 
 @require_POST
 def criar_pagina(request, caderno_id):
-    item = get_object_or_404(Caderno, id=caderno_id)
+    item = get_object_or_404(Caderno.objects.do_usuario(request.user), id=caderno_id)
     nova = Pagina.objects.create(caderno=item, titulo='Nova página')
     item.save(update_fields=['atualizado_em'])
     return redirect('cadernos:pagina', pagina_id=nova.id)
@@ -91,7 +92,7 @@ def titulo_do_html(codigo):
 @require_POST
 def criar_material(request, caderno_id):
     """Material = um guia pronto em HTML, colado ou enviado como arquivo."""
-    item = get_object_or_404(Caderno, id=caderno_id)
+    item = get_object_or_404(Caderno.objects.do_usuario(request.user), id=caderno_id)
     form = MaterialForm(request.POST, request.FILES)
     if not form.is_valid():
         avisar_erros(request, form)
@@ -146,7 +147,7 @@ def com_ponte(item):
 @require_GET
 @xframe_options_sameorigin  # deixa o Studyhub mostrar esta resposta dentro do próprio iframe
 def material_html(request, pagina_id):
-    item = get_object_or_404(Pagina, id=pagina_id)
+    item = get_object_or_404(Pagina.objects.do_usuario(request.user), id=pagina_id)
     if not item.material:
         raise Http404
     resposta = HttpResponse(com_ponte(item), content_type='text/html; charset=utf-8')
@@ -158,7 +159,7 @@ def material_html(request, pagina_id):
 @require_POST
 def salvar_pagina(request, pagina_id):
     """Salvamento automático: o editor manda título, conteúdo e tópico enquanto você escreve."""
-    item = get_object_or_404(Pagina.objects.select_related('caderno'), id=pagina_id)
+    item = get_object_or_404(Pagina.objects.do_usuario(request.user).select_related('caderno'), id=pagina_id)
     if len(request.body) > TAMANHO_MAXIMO:
         return JsonResponse({'erro': 'Página grande demais para salvar.'}, status=413)
     try:
@@ -194,7 +195,7 @@ def salvar_pagina(request, pagina_id):
 
 @require_POST
 def excluir_pagina(request, pagina_id):
-    item = get_object_or_404(Pagina, id=pagina_id)
+    item = get_object_or_404(Pagina.objects.do_usuario(request.user), id=pagina_id)
     caderno_id = item.caderno_id
     item.delete()
     messages.success(request, f'Página "{item.titulo}" excluída.')
@@ -207,8 +208,8 @@ def excluir_pagina(request, pagina_id):
 
 @require_POST
 def editar_caderno(request, caderno_id):
-    item = get_object_or_404(Caderno, id=caderno_id)
-    form = CadernoForm(request.POST, instance=item)
+    item = get_object_or_404(Caderno.objects.do_usuario(request.user), id=caderno_id)
+    form = CadernoForm(request.POST, instance=item, usuario=request.user)
     if form.is_valid():
         form.save()
     else:
@@ -218,7 +219,7 @@ def editar_caderno(request, caderno_id):
 
 @require_POST
 def excluir_caderno(request, caderno_id):
-    item = get_object_or_404(Caderno, id=caderno_id)
+    item = get_object_or_404(Caderno.objects.do_usuario(request.user), id=caderno_id)
     item.delete()
     messages.success(request, f'Caderno "{item.nome}" excluído.')
     return redirect('cadernos:index')

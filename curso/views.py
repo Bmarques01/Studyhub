@@ -75,7 +75,7 @@ def media_geral(disciplinas):
 # ===== Páginas =====
 
 def index(request):
-    grade = Grade.objects.select_related('categoria').first()
+    grade = Grade.objects.do_usuario(request.user).select_related('categoria').first()
     if grade is None:
         return render(request, 'curso/sem_grade.html')
 
@@ -116,8 +116,8 @@ def index(request):
 
 @require_POST
 def mudar_situacao(request, disciplina_id):
-    item = get_object_or_404(DisciplinaGrade.objects.select_related('grade__categoria', 'disciplina'),
-                             id=disciplina_id)
+    item = get_object_or_404(DisciplinaGrade.objects.do_usuario(request.user)
+                             .select_related('grade__categoria', 'disciplina'), id=disciplina_id)
     form = SituacaoForm(request.POST, instance=item)
     if not form.is_valid():
         for erros in form.errors.values():

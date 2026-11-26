@@ -41,16 +41,18 @@ def link_dos_erros(disciplina_id=None, erro_id=None):
 # ===== A página do caderno de erros =====
 
 def erros(request):
-    disciplina = Disciplina.objects.filter(id=ler_id(request.GET.get('disciplina'))).first()
+    disciplina = Disciplina.objects.do_usuario(request.user).filter(id=ler_id(request.GET.get('disciplina'))).first()
     ver_dominados = request.GET.get('dominados') == '1'
 
-    todos = Erro.objects.select_related('questao__disciplina', 'questao__topico').prefetch_related('questao__alternativas')
+    todos = (Erro.objects.do_usuario(request.user).select_related('questao__disciplina', 'questao__topico')
+             .prefetch_related('questao__alternativas'))
     pendentes = todos.filter(dominado_em__isnull=True)
     dominados = todos.filter(dominado_em__isnull=False)
 
     # filtro: uma caixinha por disciplina que tem erros para revisar
     por_disciplina = dict(pendentes.values_list('questao__disciplina').annotate(n=Count('id')).order_by())
-    filtros = [(d, por_disciplina[d.id]) for d in Disciplina.objects.filter(id__in=por_disciplina).order_by('nome')]
+    filtros = [(d, por_disciplina[d.id])
+               for d in Disciplina.objects.do_usuario(request.user).filter(id__in=por_disciplina).order_by('nome')]
 
     lista = dominados.order_by('-dominado_em', '-id') if ver_dominados else pendentes
     if disciplina:
@@ -100,7 +102,7 @@ def erros(request):
 @require_POST
 def salvar_erro(request, erro_id):
     """Guarda o "por que errei" e a anotação. Só mexe no que veio no formulário."""
-    erro = get_object_or_404(Erro.objects.select_related('questao'), id=erro_id)
+    erro = get_object_or_404(Erro.objects.do_usuario(request.user).select_related('questao'), id=erro_id)
     form = AnotarErroForm(request.POST)
     if not form.is_valid():
         avisar_erros(request, form)
@@ -116,7 +118,7 @@ def salvar_erro(request, erro_id):
 @require_POST
 def dominei(request, erro_id):
     """Tira o erro da lista ("dominei") ou devolve para ela ("voltar para os erros")."""
-    erro = get_object_or_404(Erro.objects.select_related('questao'), id=erro_id)
+    erro = get_object_or_404(Erro.objects.do_usuario(request.user).select_related('questao'), id=erro_id)
     if request.POST.get('acao') == 'voltar':
         erro.dominado_em = None
         messages.success(request, 'A questão voltou para o caderno de erros.')
@@ -131,7 +133,7 @@ def dominei(request, erro_id):
 
 @require_POST
 def revisar(request):
-    disciplina = get_object_or_404(Disciplina, id=ler_id(request.POST.get('disciplina')))
+    disciplina = get_object_or_404(Disciplina.objects.do_usuario(request.user), id=ler_id(request.POST.get('disciplina')))
     erros = Erro.objects.filter(dominado_em__isnull=True, questao__disciplina=disciplina)
     topico = request.POST.get('topico')  # opcional: só um tópico ("sem" = as sem tópico)
     if topico == 'sem':
@@ -154,7 +156,7 @@ def revisar(request):
 
 def novo(request):
     if request.method == 'POST':
-        form = ErroDeForaForm(request.POST)
+        form = ErroDeForaForm(request.POST, usuario=request.user)
         if form.is_valid():
             dados = form.cleaned_data
             # vira uma questão aberta no banco (dá para praticar depois) e já entra no caderno
@@ -187,9 +189,10 @@ def novo(request):
         'disciplina_id': disciplina_id,
         'topico_id': ler_id(valores.get('topico')) or '',
         'erros': erros_do_form,
-        'opcoes': opcoes_de_disciplina(),
-        'topicos': topicos_por_disciplina(),
+        'opcoes': opcoes_de_disciplina(request.user),
+        'topicos': topicos_por_disciplina(request.user),
         'motivos_opcoes': Erro.MOTIVOS,
-        'voltar': link_dos_erros(disciplina_id if Disciplina.objects.filter(id=disciplina_id).exists() else None),
+        'voltar': link_dos_erros(
+            disciplina_id if Disciplina.objects.do_usuario(request.user).filter(id=disciplina_id).exists() else None),
     })
 

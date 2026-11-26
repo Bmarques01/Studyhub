@@ -14,19 +14,19 @@ from projetos.views import opcoes_de_projeto
 from .models import SessaoPomodoro
 
 
-def sessoes_de_hoje():
+def sessoes_de_hoje(usuario):
     hoje = timezone.localdate()
     # select_related traz os itens ligados junto, numa consulta só
-    return (SessaoPomodoro.objects.filter(concluida_em__date=hoje)
+    return (SessaoPomodoro.objects.do_usuario(usuario).filter(concluida_em__date=hoje)
             .select_related('disciplina', 'topico', 'projeto', 'funcionalidade'))
 
 
 def index(request):
     """Mostra a página do pomodoro com o resumo do dia."""
-    sessoes = sessoes_de_hoje()
+    sessoes = sessoes_de_hoje(request.user)
     # Ex.: [('Ciência da Computação · 2026/2', [Redes 2, ...]), ...]
-    opcoes = opcoes_de_disciplina()
-    projetos = opcoes_de_projeto()
+    opcoes = opcoes_de_disciplina(request.user)
+    projetos = opcoes_de_projeto(request.user)
 
     # O que aparece na 2ª lista para cada escolha da 1ª:
     #   disciplina "3"  → tópicos dela
@@ -45,11 +45,11 @@ def index(request):
     elif f"p:{request.GET.get('projeto', '')}" in segunda_lista:
         inicial = f"p:{request.GET['projeto']}"
     elif request.GET.get('topico', '').isdigit():
-        topico = Topico.objects.filter(id=request.GET['topico']).first()
+        topico = Topico.objects.do_usuario(request.user).filter(id=request.GET['topico']).first()
         if topico and str(topico.disciplina_id) in segunda_lista:
             inicial, segunda_inicial = str(topico.disciplina_id), topico.id
     elif request.GET.get('funcionalidade', '').isdigit():
-        funcionalidade = Funcionalidade.objects.filter(id=request.GET['funcionalidade']).first()
+        funcionalidade = Funcionalidade.objects.do_usuario(request.user).filter(id=request.GET['funcionalidade']).first()
         if funcionalidade and f'p:{funcionalidade.projeto_id}' in segunda_lista:
             inicial, segunda_inicial = f'p:{funcionalidade.projeto_id}', funcionalidade.id
 
@@ -65,11 +65,11 @@ def index(request):
     })
 
 
-def buscar(modelo, valor, **filtros):
-    """Busca pelo id se o valor for um número; senão devolve None."""
+def buscar(usuario, modelo, valor, **filtros):
+    """Busca pelo id (só entre os itens da conta) se o valor for um número; senão devolve None."""
     if valor in (None, ''):
         return None
-    return modelo.objects.filter(id=int(valor), **filtros).first()
+    return modelo.objects.do_usuario(usuario).filter(id=int(valor), **filtros).first()
 
 
 @require_POST
@@ -86,15 +86,16 @@ def registrar_sessao(request):
 
     # Tudo opcional. O tópico precisa ser da disciplina; a funcionalidade, do projeto.
     try:
-        disciplina = buscar(Disciplina, dados.get('disciplina_id'))
-        topico = buscar(Topico, dados.get('topico_id'), disciplina=disciplina) if disciplina else None
-        projeto = None if disciplina else buscar(Projeto, dados.get('projeto_id'))
-        funcionalidade = (buscar(Funcionalidade, dados.get('funcionalidade_id'), projeto=projeto)
+        disciplina = buscar(request.user, Disciplina, dados.get('disciplina_id'))
+        topico = buscar(request.user, Topico, dados.get('topico_id'), disciplina=disciplina) if disciplina else None
+        projeto = None if disciplina else buscar(request.user, Projeto, dados.get('projeto_id'))
+        funcionalidade = (buscar(request.user, Funcionalidade, dados.get('funcionalidade_id'), projeto=projeto)
                           if projeto else None)
     except (ValueError, TypeError):
         return JsonResponse({'erro': 'escolha inválida'}, status=400)
 
     sessao = SessaoPomodoro.objects.create(
+        dono=request.user,
         duracao_minutos=minutos,
         disciplina=disciplina,
         topico=topico,
@@ -112,5 +113,5 @@ def registrar_sessao(request):
         'topico': detalhe,
         'cor': principal.cor if principal else '',
         'tarefa': sessao.tarefa,
-        'minutos_hoje': sessoes_de_hoje().aggregate(total=Sum('duracao_minutos'))['total'] or 0,
+        'minutos_hoje': sessoes_de_hoje(request.user).aggregate(total=Sum('duracao_minutos'))['total'] or 0,
     })
