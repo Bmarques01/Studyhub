@@ -38,6 +38,11 @@
             {% if total.cursando %}
                 <p>Ao terminar {{ letivo_atual }}, com o que você está cursando: <strong>{{ total.pct_projecao|floatformat:1 }}%</strong></p>
             {% endif %}
+            {% if plano.formatura %}
+                <p>Formatura prevista: <strong>{{ plano.formatura }}</strong>
+                   <small>({{ grade.horas_por_semestre }}h por semestre)</small>
+                   · <a href="{% url 'curso:planejador' %}" class="link-planejador">planejador →</a></p>
+            {% endif %}
             <p>Média geral: <strong>{% if media is not None %}{{ media|floatformat:2 }}{% else %}—{% endif %}</strong>
                {% if media is None %}<small>(lance as notas finais nas disciplinas concluídas)</small>{% endif %}</p>
         </div>

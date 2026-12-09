@@ -1,4 +1,5 @@
 import io
+from datetime import date
 from decimal import Decimal
 
 from django.core.management import call_command
@@ -9,6 +10,7 @@ from django.utils import timezone
 from estudos.models import Categoria, Disciplina, semestre_letivo
 
 from .models import DisciplinaGrade, Grade
+from .planejador import montar_plano
 from .views import contar_horas
 
 
@@ -108,3 +110,98 @@ class SemGradeTests(TestCase):
     def test_pagina_sem_grade(self):
         resposta = self.client.get(reverse('curso:index'))
         self.assertContains(resposta, 'importar_grade')
+
+
+class PlanejadorTests(TestCase):
+    HOJE = date(2026, 12, 9)  # 2026/2
+
+    def setUp(self):
+        self.cc = Categoria.objects.create(dono=self.usuario, nome='Ciência da Computação', tipo='graduacao')
+        call_command('importar_grade', usuario=self.usuario.username, categoria=self.cc.id, stdout=io.StringIO())
+        self.grade = Grade.objects.get()
+
+    def plano(self, limite=None):
+        disciplinas = list(self.grade.disciplinas.prefetch_related('pre_requisitos', 'libera'))
+        return montar_plano(Grade.objects.get(), disciplinas, limite=limite, hoje=self.HOJE)
+
+    def onde(self, plano):
+        """{código: semestre letivo} das disciplinas no plano."""
+        return {i.disciplina.codigo: s.letivo for s in plano.semestres for i in s.itens if i.disciplina.codigo}
+
+    def test_plano_completo_respeita_tudo(self):
+        plano = self.plano()
+        self.assertEqual(plano.inicio, '2026/2')  # nada cursando: começa no semestre atual
+        self.assertEqual(plano.horas, 3200)        # obrigatórias + vagas de optativa e transversal
+        self.assertEqual(plano.sobraram, [])
+        onde = self.onde(plano)
+        ordem = lambda letivo: tuple(map(int, letivo.split('/')))
+        for d in DisciplinaGrade.objects.filter(bloco='obrigatoria').prefetch_related('pre_requisitos'):
+            for p in d.pre_requisitos.all():  # pré-requisito sempre num semestre anterior
+                self.assertLess(ordem(onde[p.codigo]), ordem(onde[d.codigo]), d.nome)
+            if d.semestre >= 3:  # oferta: ímpares no /1, pares no /2
+                self.assertTrue(onde[d.codigo].endswith('/1' if d.semestre % 2 else '/2'), d.nome)
+        for semestre in plano.semestres:
+            self.assertLessEqual(semestre.horas, 320)
+            self.assertFalse(any(i.avisos for i in semestre.itens))
+
+    def test_cursando_comeca_no_proximo_e_conta_como_pre_requisito(self):
+        DisciplinaGrade.objects.filter(codigo__in=['062123', '061939']).update(situacao='concluida')
+        DisciplinaGrade.objects.filter(codigo='061943').update(situacao='cursando')  # Estruturas de Dados
+        plano = self.plano(limite=2000)  # folgado: só os pré-requisitos e a oferta seguram
+        self.assertEqual(plano.inicio, '2027/1')
+        onde = self.onde(plano)
+        self.assertNotIn('061943', onde)
+        self.assertEqual(onde['061951'], '2027/1')  # Estruturas Avançadas (5º, ímpar) já no primeiro /1
+
+    def test_mais_horas_formatura_mais_cedo(self):
+        self.assertLess(self.plano(limite=480).formatura, self.plano(limite=240).formatura)
+
+    def test_fixar_arrastando_e_avisos(self):
+        compiladores = g('061967')  # exige Linguagens Formais
+        resposta = self.client.post(reverse('curso:ajustar_planejada', args=[compiladores.id]),
+                                    {'semestre_planejado': '2027/1'}, HTTP_X_REQUESTED_WITH='fetch')
+        self.assertEqual(resposta.json(), {'ok': True})
+        plano = self.plano()
+        item = next(i for s in plano.semestres for i in s.itens if i.disciplina.codigo == '061967')
+        self.assertTrue(item.fixada)
+        self.assertEqual(self.onde(plano)['061967'], '2027/1')
+        self.assertTrue(any('Linguagens Formais' in a for a in item.avisos))
+        self.assertIn('normalmente só abre no /2', item.avisos)  # 8º semestre da grade: par → /2
+        self.assertEqual(plano.fixadas, 1)
+
+        # soltar todas volta ao automático
+        self.client.post(reverse('curso:soltar_ajustes'))
+        self.assertEqual(g('061967').semestre_planejado, '')
+
+    def test_fixada_num_semestre_que_passou_volta_ao_automatico(self):
+        DisciplinaGrade.objects.filter(codigo='061921').update(semestre_planejado='2025/1')
+        plano = self.plano()
+        self.assertEqual(plano.fixadas, 0)
+        self.assertIn('061921', self.onde(plano))
+
+    def test_oferta_com_excecao(self):
+        calculo = g('061921')  # 2º semestre: pela regra, abre sempre
+        self.client.post(reverse('curso:ajustar_planejada', args=[calculo.id]), {'oferta': '1'})
+        self.assertEqual(g('061921').oferta, '1')
+        self.assertTrue(self.onde(self.plano())['061921'].endswith('/1'))
+
+    def test_valores_invalidos(self):
+        calculo = g('061921')
+        url = reverse('curso:ajustar_planejada', args=[calculo.id])
+        self.assertEqual(self.client.post(url, {'semestre_planejado': '2027/3'}).status_code, 400)
+        self.assertEqual(self.client.post(url, {'oferta': 'nunca'}).status_code, 400)
+        self.client.post(reverse('curso:planejar_limite'), {'horas_por_semestre': '5'})
+        self.assertEqual(Grade.objects.get().horas_por_semestre, 320)
+
+    def test_paginas(self):
+        self.client.post(reverse('curso:planejar_limite'), {'horas_por_semestre': '360'})
+        self.assertEqual(Grade.objects.get().horas_por_semestre, 360)
+        resposta = self.client.get(reverse('curso:planejador'))
+        self.assertContains(resposta, 'formatura prevista')
+        self.assertContains(resposta, 'Optativa')
+        self.assertEqual(len(resposta.context['alternativas']), 4)
+        self.assertContains(self.client.get(reverse('curso:index')), 'Formatura prevista')
+
+    def test_tudo_feito(self):
+        DisciplinaGrade.objects.update(situacao='concluida')
+        self.assertContains(self.client.get(reverse('curso:planejador')), 'Nada para planejar')

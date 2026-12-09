@@ -18,6 +18,8 @@ class Grade(models.Model):
     horas_optativas = models.PositiveIntegerField(default=0)
     horas_transversais = models.PositiveIntegerField(default=0)
     horas_complementares = models.PositiveIntegerField(default=0)
+    # Planejador: quantas horas a Bruna quer cursar por semestre (4 cadeiras de 80h = 320h)
+    horas_por_semestre = models.PositiveIntegerField(default=320)
 
     CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
     objects = DoUsuarioManager()
@@ -60,6 +62,16 @@ class DisciplinaGrade(models.Model):
     # A disciplina correspondente em Estudos (tópicos, pomodoro, notas GA/GB...)
     disciplina = models.OneToOneField(Disciplina, on_delete=models.SET_NULL, null=True, blank=True,
                                       related_name='na_grade')
+
+    # Planejador (ver curso/planejador.py)
+    OFERTAS = [
+        ('', 'pela regra'),
+        ('sempre', 'todo semestre'),
+        ('1', 'só no /1'),
+        ('2', 'só no /2'),
+    ]
+    oferta = models.CharField(max_length=6, choices=OFERTAS, blank=True)  # vazio = regra da grade
+    semestre_planejado = models.CharField(max_length=7, blank=True)  # fixada à mão (ex.: 2027/2)
 
     CAMINHO_DO_DONO = 'grade__dono'  # quem é o dono (ver config/donos.py)
     objects = DoUsuarioManager()

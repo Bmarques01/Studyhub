@@ -1,14 +1,16 @@
 from django import forms
 from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from estudos.models import semestre_letivo
+from estudos.models import proximo_letivo, semestre_letivo
 
 from .models import DisciplinaGrade, Grade
+from .planejador import formaturas_alternativas, letivo_valido, montar_plano, regra_de_oferta
 
 SEMESTRES = range(1, 9)
 
@@ -85,6 +87,7 @@ def index(request):
 
     for d in disciplinas:
         d.pendentes = d.pre_requisitos_pendentes()
+    plano = montar_plano(grade, disciplinas)
 
     # Liberadas: as que destravam mais disciplinas vêm primeiro (bom critério para a matrícula)
     liberadas = sorted([d for d in obrigatorias if d.liberada],
@@ -111,6 +114,7 @@ def index(request):
         'travadas': travadas,
         'situacoes': DisciplinaGrade.SITUACOES,
         'letivo_atual': semestre_letivo(timezone.localdate()),
+        'plano': plano,
     })
 
 
@@ -141,3 +145,81 @@ def mudar_situacao(request, disciplina_id):
     if destino and url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}):
         return redirect(destino)
     return redirect(reverse('curso:index') + f'#d{item.id}')
+
+
+# ===== Planejador de semestres =====
+
+def disciplinas_do_planejador(grade):
+    return list(grade.disciplinas.prefetch_related('pre_requisitos', 'libera'))
+
+
+def planejador(request):
+    grade = Grade.objects.do_usuario(request.user).first()
+    if grade is None:
+        return render(request, 'curso/sem_grade.html')
+    disciplinas = disciplinas_do_planejador(grade)
+    plano = montar_plano(grade, disciplinas)
+
+    for semestre in plano.semestres:
+        for item in semestre.itens:
+            item.regra = regra_de_oferta(item.disciplina)
+    # uma coluna vazia a mais no fim, para dar para empurrar alguma disciplina para depois
+    letivos = [s.letivo for s in plano.semestres]
+    extra = proximo_letivo(letivos[-1]) if letivos else None
+
+    return render(request, 'curso/planejador.html', {
+        'grade': grade,
+        'plano': plano,
+        'extra': extra,
+        'letivos': letivos + [extra] if extra else letivos,
+        'alternativas': formaturas_alternativas(grade, disciplinas),
+        'ofertas': DisciplinaGrade.OFERTAS,
+    })
+
+
+@require_POST
+def planejar_limite(request):
+    grade = get_object_or_404(Grade.objects.do_usuario(request.user))
+    try:
+        horas = int(request.POST.get('horas_por_semestre', ''))
+    except ValueError:
+        horas = 0
+    if 40 <= horas <= 800:
+        grade.horas_por_semestre = horas
+        grade.save(update_fields=['horas_por_semestre'])
+    else:
+        messages.error(request, 'O limite precisa ficar entre 40 e 800 horas.')
+    return redirect('curso:planejador')
+
+
+@require_POST
+def ajustar_planejada(request, disciplina_id):
+    """Fixa a disciplina num semestre (arrastando ou pela janela), solta (volta ao automático)
+    ou muda a oferta dela. Só os campos enviados mudam."""
+    item = get_object_or_404(DisciplinaGrade.objects.do_usuario(request.user), id=disciplina_id)
+    campos = []
+    if 'semestre_planejado' in request.POST:
+        letivo = request.POST['semestre_planejado'].strip()
+        if letivo and not letivo_valido(letivo):
+            return JsonResponse({'erro': 'semestre inválido'}, status=400)
+        item.semestre_planejado = letivo
+        campos.append('semestre_planejado')
+    if 'oferta' in request.POST:
+        oferta = request.POST['oferta']
+        if oferta not in dict(DisciplinaGrade.OFERTAS):
+            return JsonResponse({'erro': 'oferta inválida'}, status=400)
+        item.oferta = oferta
+        campos.append('oferta')
+    if campos:
+        item.save(update_fields=campos)
+    if request.headers.get('X-Requested-With') == 'fetch':
+        return JsonResponse({'ok': True})
+    return redirect(reverse('curso:planejador') + f'#p{item.id}')
+
+
+@require_POST
+def soltar_ajustes(request):
+    grade = get_object_or_404(Grade.objects.do_usuario(request.user))
+    grade.disciplinas.update(semestre_planejado='')
+    messages.success(request, 'Ajustes desfeitos: o plano voltou a ser todo automático.')
+    return redirect('curso:planejador')

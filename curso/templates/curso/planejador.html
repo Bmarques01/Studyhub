@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Planejador · Curso{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'curso/curso.css' %}">
+<script src="{% static 'curso/planejador.js' %}" defer></script>
+{% endblock %}
+
+{% block conteudo %}
+<div class="curso planejador" data-csrf="{{ csrf_token }}">
+
+    {# ===== Formatura prevista e limite de horas ===== #}
+    <section class="card curso-hero">
+        <div class="hero-topo">
+            <div>
+                <p class="rotulo"><a href="{% url 'curso:index' %}" class="voltar-curso">curso</a> / planejador</p>
+                <h1>Até a formatura</h1>
+                <p class="sub">{{ plano.disciplinas }} disciplina{{ plano.disciplinas|pluralize }} · {{ plano.horas }}h a cursar a partir de {{ plano.inicio }}</p>
+            </div>
+            <div class="hero-numero">
+                <span class="hero">{{ plano.formatura|default:"—" }}</span>
+                <span class="sub">formatura prevista</span>
+            </div>
+        </div>
+
+        <div class="planejador-controles">
+            <form method="post" action="{% url 'curso:planejar_limite' %}" class="form-limite">
+                {% csrf_token %}
+                <label for="limite">até</label>
+                <input type="number" id="limite" name="horas_por_semestre" value="{{ grade.horas_por_semestre }}"
+                       min="40" max="800" step="20" required>
+                <span>h por semestre</span>
+                <button class="btn">refazer plano</button>
+            </form>
+
+            <div class="e-se" aria-label="E se eu fizer outra quantidade de horas?">
+                <span class="sub">e se:</span>
+                {% for horas, formatura in alternativas %}
+                    <form method="post" action="{% url 'curso:planejar_limite' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="horas_por_semestre" value="{{ horas }}">
+                        <button class="chip-e-se{% if horas == grade.horas_por_semestre %} atual{% endif %}"
+                                {% if horas == grade.horas_por_semestre %}aria-current="true"{% endif %}>
+                            {{ horas }}h → <strong>{{ formatura|default:"—" }}</strong>
+                        </button>
+                    </form>
+                {% endfor %}
+            </div>
+        </div>
+
+        <p class="sub planejador-ajuda">
+            O plano se monta sozinho: respeita os pré-requisitos e a oferta (1º e 2º semestres da grade abrem sempre;
+            depois, os ímpares no /1 e os pares no /2). <strong>Arraste</strong> uma disciplina para outro semestre para
+            fixá-la ali (📌), ou clique nela para mudar a oferta.
+        </p>
+    </section>
+
+    {# ===== Os semestres ===== #}
+    {% if plano.semestres %}
+        <section class="card">
+            <header class="card-topo">
+                <h2 class="rotulo">semestres</h2>
+                <div class="legenda-situacoes pequena">
+                    <span>○ automática</span><span>📌 fixada por você</span><span>⚠ atenção</span>
+                    {% if plano.fixadas %}
+                        <form method="post" action="{% url 'curso:soltar_ajustes' %}">
+                            {% csrf_token %}
+                            <button class="btn-texto">soltar {{ plano.fixadas }} fixada{{ plano.fixadas|pluralize }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </header>
+
+            <div class="plano-semestres">
+                {% for semestre in plano.semestres %}
+                    <div class="plano-coluna" data-letivo="{{ semestre.letivo }}">
+                        <div class="mapa-cabecalho{% if semestre.passou_do_limite %} acima{% endif %}">
+                            <strong>{{ semestre.letivo }}</strong>
+                            <small>{% if semestre.passou_do_limite %}⚠ {% endif %}{{ semestre.horas }}/{{ semestre.limite }}h</small>
+                        </div>
+                        <div class="plano-lista">
+                            {% for item in semestre.itens %}{% include "curso/_planejada.html" %}{% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
+                <div class="plano-coluna vazia" data-letivo="{{ extra }}">
+                    <div class="mapa-cabecalho"><strong>{{ extra }}</strong><small>0h</small></div>
+                    <div class="plano-lista"><p class="sub">solte aqui para deixar para depois</p></div>
+                </div>
+            </div>
+        </section>
+
+        {% if plano.sobraram %}
+            <section class="card aviso-sobra" role="alert">
+                <h2 class="rotulo">⚠ não couberam no plano</h2>
+                <p class="sub">Confira a oferta ou os pré-requisitos destas:
+                    {% for d in plano.sobraram %}{{ d.nome }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+            </section>
+        {% endif %}
+    {% else %}
+        <section class="card">
+            <p class="vazio-card">Nada para planejar: todas as disciplinas estão feitas ou sendo cursadas. 🎓</p>
+        </section>
+    {% endif %}
+</div>
+
+{# ===== Janela de uma disciplina (preenchida pelo planejador.js) ===== #}
+<dialog id="dialogo-planejada" class="dialogo">
+    <form method="post" id="form-planejada">
+        {% csrf_token %}
+        <header>
+            <small id="dlg-codigo" class="sub"></small>
+            <h2 id="dlg-nome"></h2>
+        </header>
+        <div class="dlg-campos">
+            <label>
+                <span class="sub">semestre</span>
+                <select name="semestre_planejado">
+                    <option value="">automático</option>
+                    {% for letivo in letivos %}<option value="{{ letivo }}">{{ letivo }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>
+                <span class="sub">oferta</span>
+                <select name="oferta">
+                    {% for valor, texto in ofertas %}<option value="{{ valor }}">{{ texto }}</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+        <p class="sub" id="dlg-regra"></p>
+        <p class="sub" id="dlg-requisitos"></p>
+        <footer>
+            <button type="button" class="btn btn-claro" data-fechar>cancelar</button>
+            <button class="btn">salvar</button>
+        </footer>
+    </form>
+</dialog>
+{% endblock %}

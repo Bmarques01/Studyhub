@@ -120,6 +120,7 @@ class IsolamentoTests(TestCase):
             ('calendario:excluir', self.evento.id, {}),
             ('calendario:concluir', self.evento.id, {}),
             ('curso:situacao', self.disciplina_grade.id, {'situacao': 'concluida'}),
+            ('curso:ajustar_planejada', self.disciplina_grade.id, {'semestre_planejado': '2027/1', 'oferta': '1'}),
             ('ia:salvar', self.geracao.id, {'texto': 'P: invadi'}),
             ('ia:resumo', self.caderno.id, {'texto': 'aula'}),
         ]
@@ -143,6 +144,7 @@ class IsolamentoTests(TestCase):
         self.assertEqual(Erro.objects.get().motivo, '')
         self.assertFalse(Evento.objects.get().concluido)
         self.assertEqual(DisciplinaGrade.objects.get().situacao, 'nao_cursada')
+        self.assertEqual(DisciplinaGrade.objects.get().oferta, '')
         self.assertEqual(Geracao.objects.get().texto_questoes, 'P: x')
 
     def test_respostas_em_json_tambem_dao_404(self):
@@ -162,7 +164,7 @@ class IsolamentoTests(TestCase):
             reverse('flashcards:revisar'), reverse('questoes:index'), reverse('questoes:nova'),
             reverse('questoes:importar'), reverse('questoes:erros'), reverse('questoes:novo_erro'),
             reverse('projetos:index'), reverse('cadernos:index'), reverse('calendario:index'),
-            reverse('curso:index'), reverse('pomodoro:index'), reverse('ia:gerar'), reverse('desempenho:index'),
+            reverse('curso:index'), reverse('curso:planejador'), reverse('pomodoro:index'), reverse('ia:gerar'), reverse('desempenho:index'),
             # pedir o item da outra conta pelo endereço também não pode mostrar nada
             reverse('flashcards:revisar') + f'?disciplina={self.disciplina.id}&topico={self.topico.id}',
             reverse('flashcards:proximo') + f'?disciplina={self.disciplina.id}',

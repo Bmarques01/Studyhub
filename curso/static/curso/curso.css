@@ -470,6 +470,181 @@
     text-decoration: none;
 }
 
+/* ===== Planejador de semestres ===== */
+.voltar-curso {
+    color: inherit;
+}
+
+.link-planejador {
+    font-family: var(--fonte-mono);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--rosa-forte);
+    text-decoration: none;
+}
+
+.planejador-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.form-limite {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.form-limite input {
+    width: 90px;
+    padding: 8px 10px;
+    border: 2px solid var(--rosa-bebe);
+    border-radius: 10px;
+    background: var(--branco);
+    color: var(--texto);
+    font-family: var(--fonte-mono);
+    font-size: 0.95rem;
+}
+
+.e-se {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip-e-se {
+    padding: 6px 12px;
+    border: 2px solid var(--rosa-bebe);
+    border-radius: 999px;
+    background: var(--branco);
+    color: var(--texto);
+    font-family: var(--fonte-mono);
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.chip-e-se:hover,
+.chip-e-se:focus-visible {
+    border-color: var(--rosa);
+    outline: none;
+}
+
+.chip-e-se.atual {
+    border-color: var(--rosa-forte);
+    background: var(--rosa-fundo);
+}
+
+.planejador-ajuda {
+    line-height: 1.5;
+}
+
+.plano-semestres {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 20px 12px;
+}
+
+.plano-coluna {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px;
+    border-radius: 12px;
+    transition: background 0.12s;
+}
+
+.plano-coluna.recebendo {
+    background: var(--rosa-fundo);
+    outline: 2px dashed var(--rosa);
+}
+
+.plano-coluna.vazia .plano-lista {
+    min-height: 120px;
+    border: 2px dashed var(--rosa-bebe);
+    border-radius: 12px;
+    padding: 10px;
+}
+
+.plano-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+}
+
+.mapa-cabecalho.acima small {
+    color: var(--alerta);
+    font-weight: 700;
+}
+
+.planejada {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 78px;
+    padding: 9px 10px;
+    border: 2px solid var(--rosa-bebe);
+    border-radius: 12px;
+    background: var(--branco);
+    color: var(--texto);
+    font-family: inherit;
+    text-align: left;
+    cursor: grab;
+    transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.planejada:hover,
+.planejada:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: var(--sombra);
+    outline: none;
+}
+
+.planejada.arrastando {
+    opacity: 0.5;
+}
+
+.planejada.fixada {
+    border-color: var(--rosa-forte);
+}
+
+.planejada.com-aviso {
+    border-color: var(--alerta);
+    background: var(--fundo-alerta);
+}
+
+.planejada.vaga {
+    border-style: dashed;
+    background: transparent;
+    color: var(--texto-suave);
+    cursor: default;
+}
+
+.planejada-aviso {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--alerta);
+    line-height: 1.3;
+}
+
+.dlg-campos select {
+    padding: 9px 12px;
+    border: 2px solid var(--rosa-bebe);
+    border-radius: 10px;
+    background: var(--branco);
+    color: var(--texto);
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.aviso-sobra {
+    border: 2px solid var(--alerta);
+}
+
 /* ===== Modo escuro: situações da grade (validadas no fundo #2a0c30; sempre com texto/ícone além da cor) ===== */
 [data-tema="escuro"] {
     --s-concluida: #9b3fc2;
