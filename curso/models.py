@@ -20,6 +20,8 @@ class Grade(models.Model):
     horas_complementares = models.PositiveIntegerField(default=0)
     # Planejador: quantas horas a Bruna quer cursar por semestre (4 cadeiras de 80h = 320h)
     horas_por_semestre = models.PositiveIntegerField(default=320)
+    # A transversal que falta vai ser feita no intensivo (de férias): fica fora dos semestres do plano
+    transversal_no_intensivo = models.BooleanField(default=False)
 
     CAMINHO_DO_DONO = 'dono'  # quem é o dono (ver config/donos.py)
     objects = DoUsuarioManager()

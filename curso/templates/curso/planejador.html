@@ -92,6 +92,19 @@
             </div>
         </section>
 
+        {% if plano.no_intensivo %}
+            <section class="card fora-dos-semestres">
+                <p><span class="rotulo">fora dos semestres</span>
+                    {% for vaga in plano.no_intensivo %}{{ vaga.nome }} · {{ vaga.carga_horaria }}h{% if not forloop.last %}, {% endif %}{% endfor %}
+                    <span class="sub">no intensivo de férias</span></p>
+                <form method="post" action="{% url 'curso:transversal_intensivo' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="valor" value="0">
+                    <button class="btn-texto">voltar para os semestres</button>
+                </form>
+            </section>
+        {% endif %}
+
         {% if plano.sobraram %}
             <section class="card aviso-sobra" role="alert">
                 <h2 class="rotulo">⚠ não couberam no plano</h2>

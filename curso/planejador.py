@@ -100,6 +100,7 @@ class Plano:
     sobraram: list  # não couberam em LIMITE_DE_SEMESTRES (ex.: oferta que nunca acontece)
     inicio: str
     limite: int
+    no_intensivo: list = field(default_factory=list)  # vagas feitas fora dos semestres (intensivo)
 
     @property
     def formatura(self):
@@ -173,7 +174,9 @@ def montar_plano(grade, disciplinas, limite=None, hoje=None):
     fixas = [d for d in pendentes if fixada(d)]
     automaticas = sorted((d for d in pendentes if not fixada(d)),
                          key=lambda d: (-altura[d.id], d.semestre or 99, d.codigo))
-    automaticas += vagas_que_faltam(grade, disciplinas)  # vagas por último: preenchem as sobras
+    vagas = vagas_que_faltam(grade, disciplinas)
+    no_intensivo = [v for v in vagas if v.bloco == 'transversal' and grade.transversal_no_intensivo]
+    automaticas += [v for v in vagas if v not in no_intensivo]  # vagas por último: preenchem as sobras
 
     semestres = []
     letivo = inicio
@@ -204,7 +207,8 @@ def montar_plano(grade, disciplinas, limite=None, hoje=None):
     # Tira semestres vazios do fim (ex.: esperando oferta de algo que acabou fixado antes)
     while semestres and not semestres[-1].itens:
         semestres.pop()
-    return Plano(semestres=semestres, sobraram=automaticas + fixas, inicio=inicio, limite=limite)
+    return Plano(semestres=semestres, sobraram=automaticas + fixas, inicio=inicio, limite=limite,
+                 no_intensivo=no_intensivo)
 
 
 def requisitos(d):

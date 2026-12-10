@@ -4,6 +4,13 @@
     <div class="planejada vaga">
         <span class="celula-nome">{{ d.nome }}</span>
         <span class="celula-info">{{ d.carga_horaria }}h · a escolher</span>
+        {% if d.bloco == 'transversal' %}
+            <form method="post" action="{% url 'curso:transversal_intensivo' %}">
+                {% csrf_token %}
+                <input type="hidden" name="valor" value="1">
+                <button class="btn-texto vaga-acao">fazer no intensivo</button>
+            </form>
+        {% endif %}
     </div>
 {% else %}
     <button type="button" id="p{{ d.id }}" draggable="true"

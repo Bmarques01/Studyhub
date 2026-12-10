@@ -218,6 +218,15 @@ def ajustar_planejada(request, disciplina_id):
 
 
 @require_POST
+def transversal_no_intensivo(request):
+    """Liga/desliga: a transversal que falta é feita no intensivo, fora dos semestres."""
+    grade = get_object_or_404(Grade.objects.do_usuario(request.user))
+    grade.transversal_no_intensivo = request.POST.get('valor') == '1'
+    grade.save(update_fields=['transversal_no_intensivo'])
+    return redirect('curso:planejador')
+
+
+@require_POST
 def soltar_ajustes(request):
     grade = get_object_or_404(Grade.objects.do_usuario(request.user))
     grade.disciplinas.update(semestre_planejado='')

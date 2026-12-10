@@ -202,6 +202,17 @@ class PlanejadorTests(TestCase):
         self.assertEqual(len(resposta.context['alternativas']), 4)
         self.assertContains(self.client.get(reverse('curso:index')), 'Formatura prevista')
 
+    def test_transversal_no_intensivo(self):
+        self.assertEqual(self.plano().horas, 3200)
+        self.client.post(reverse('curso:transversal_intensivo'), {'valor': '1'})
+        plano = self.plano()
+        self.assertEqual(plano.horas, 3200 - 160)  # as 4 transversais saem dos semestres...
+        self.assertEqual(sum(v.carga_horaria for v in plano.no_intensivo), 160)  # ...mas continuam lembradas
+        self.assertFalse(any(i.disciplina.bloco == 'transversal' for s in plano.semestres for i in s.itens))
+        self.assertContains(self.client.get(reverse('curso:planejador')), 'fora dos semestres')
+        self.client.post(reverse('curso:transversal_intensivo'), {'valor': '0'})
+        self.assertEqual(self.plano().horas, 3200)
+
     def test_tudo_feito(self):
         DisciplinaGrade.objects.update(situacao='concluida')
         self.assertContains(self.client.get(reverse('curso:planejador')), 'Nada para planejar')
