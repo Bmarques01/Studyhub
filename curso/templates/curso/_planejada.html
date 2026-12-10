@@ -17,7 +17,7 @@
             data-regra="{{ item.regra }}"
             data-requisitos="{% for p in d.pre_requisitos.all %}{{ p.nome }}{% if not forloop.last %} · {% endif %}{% endfor %}"
             aria-label="{{ d.nome }}, {{ d.carga_horaria }} horas{% if item.fixada %}, fixada{% endif %}{% for a in item.avisos %}, atenção: {{ a }}{% endfor %}">
-        <span class="celula-icone" aria-hidden="true">{% if item.avisos %}⚠{% elif item.fixada %}📌{% else %}○{% endif %}</span>
+        <span class="celula-icone" aria-hidden="true">{% if item.avisos %}⚠{% elif item.fixada %}●{% else %}○{% endif %}</span>
         <span class="celula-nome">{{ d.nome }}</span>
         {% for aviso in item.avisos %}<span class="planejada-aviso">{{ aviso }}</span>{% endfor %}
         <span class="celula-info">{{ d.carga_horaria }}h{% if d.semestre %} · {{ d.semestre }}º sem.{% endif %}</span>

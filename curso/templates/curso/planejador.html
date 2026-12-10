@@ -53,7 +53,7 @@
         <p class="sub planejador-ajuda">
             O plano se monta sozinho: respeita os pré-requisitos e a oferta (1º e 2º semestres da grade abrem sempre;
             depois, os ímpares no /1 e os pares no /2). <strong>Arraste</strong> uma disciplina para outro semestre para
-            fixá-la ali (📌), ou clique nela para mudar a oferta.
+            fixá-la ali (●), ou clique nela para mudar a oferta.
         </p>
     </section>
 
@@ -63,7 +63,7 @@
             <header class="card-topo">
                 <h2 class="rotulo">semestres</h2>
                 <div class="legenda-situacoes pequena">
-                    <span>○ automática</span><span>📌 fixada por você</span><span>⚠ atenção</span>
+                    <span>○ automática</span><span>● fixada por você</span><span>⚠ atenção</span>
                     {% if plano.fixadas %}
                         <form method="post" action="{% url 'curso:soltar_ajustes' %}">
                             {% csrf_token %}
