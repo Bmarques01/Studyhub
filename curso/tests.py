@@ -213,6 +213,25 @@ class PlanejadorTests(TestCase):
         self.client.post(reverse('curso:transversal_intensivo'), {'valor': '0'})
         self.assertEqual(self.plano().horas, 3200)
 
+    def test_escolher_optativa(self):
+        redes = g('061976')  # Redes Avançadas, optativa de 40h
+        self.client.post(reverse('curso:escolher_vaga'), {'disciplina': redes.id, 'semestre_planejado': '2027/1'})
+        plano = self.plano()
+        self.assertEqual(self.onde(plano)['061976'], '2027/1')
+        self.assertEqual(plano.horas, 3200)  # a vaga de 160h virou 40h escolhidas + 120h de vaga
+        vagas = [i.disciplina.carga_horaria for s in plano.semestres for i in s.itens
+                 if getattr(i.disciplina, 'vaga', False) and i.disciplina.bloco == 'optativa']
+        self.assertEqual(sorted(vagas), [40, 80])
+        # obrigatória não entra por aqui; semestre inválido não salva
+        self.assertEqual(self.client.post(reverse('curso:escolher_vaga'), {
+            'disciplina': g('061921').id, 'semestre_planejado': '2027/1'}).status_code, 404)
+        self.assertEqual(self.client.post(reverse('curso:escolher_vaga'), {
+            'disciplina': redes.id, 'semestre_planejado': 'x'}).status_code, 400)
+        # tirar do plano: volta a ser vaga
+        self.client.post(reverse('curso:ajustar_planejada', args=[redes.id]), {'semestre_planejado': ''})
+        self.assertNotIn('061976', self.onde(self.plano()))
+        self.assertContains(self.client.get(reverse('curso:planejador')), 'Redes Avançadas')  # nas escolhas
+
     def test_tudo_feito(self):
         DisciplinaGrade.objects.update(situacao='concluida')
         self.assertContains(self.client.get(reverse('curso:planejador')), 'Nada para planejar')

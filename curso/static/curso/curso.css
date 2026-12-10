@@ -646,6 +646,24 @@
     font-size: 0.72rem;
 }
 
+.escolher-vaga {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.escolher-vaga select {
+    min-width: 0;
+    flex: 1;
+    padding: 4px 6px;
+    border: 1px solid var(--rosa-bebe);
+    border-radius: 8px;
+    background: var(--branco);
+    color: var(--texto);
+    font-family: inherit;
+    font-size: 0.72rem;
+}
+
 .fora-dos-semestres {
     display: flex;
     flex-wrap: wrap;

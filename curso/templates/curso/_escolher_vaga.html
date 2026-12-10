@@ -1,0 +1,12 @@
+{# "escolher" numa vaga de optativa/transversal: a disciplina escolhida entra fixada neste semestre #}
+{% if opcoes %}
+    <form method="post" action="{% url 'curso:escolher_vaga' %}" class="escolher-vaga">
+        {% csrf_token %}
+        <input type="hidden" name="semestre_planejado" value="{{ semestre.letivo }}">
+        <select name="disciplina" aria-label="Escolher a {{ d.nome|lower }} de {{ semestre.letivo }}" required>
+            <option value="">escolher…</option>
+            {% for o in opcoes %}<option value="{{ o.id }}">{{ o.nome }} ({{ o.carga_horaria }}h)</option>{% endfor %}
+        </select>
+        <button class="btn-texto vaga-acao">ok</button>
+    </form>
+{% endif %}

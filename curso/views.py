@@ -167,7 +167,14 @@ def planejador(request):
     letivos = [s.letivo for s in plano.semestres]
     extra = proximo_letivo(letivos[-1]) if letivos else None
 
+    # para o "escolher" das vagas: optativas/transversais ainda não feitas nem colocadas no plano
+    no_plano = {i.disciplina.id for s in plano.semestres for i in s.itens}
+    escolhas = {bloco: [d for d in disciplinas if d.bloco == bloco and d.situacao in ('nao_cursada', 'reprovada')
+                        and d.id not in no_plano]
+                for bloco in ('optativa', 'transversal')}
+
     return render(request, 'curso/planejador.html', {
+        'escolhas': escolhas,
         'grade': grade,
         'plano': plano,
         'extra': extra,
@@ -214,6 +221,20 @@ def ajustar_planejada(request, disciplina_id):
         item.save(update_fields=campos)
     if request.headers.get('X-Requested-With') == 'fetch':
         return JsonResponse({'ok': True})
+    return redirect(reverse('curso:planejador') + f'#p{item.id}')
+
+
+@require_POST
+def escolher_vaga(request):
+    """Troca uma vaga de optativa/transversal por uma disciplina de verdade, fixada no semestre da vaga."""
+    item = get_object_or_404(DisciplinaGrade.objects.do_usuario(request.user).exclude(bloco='obrigatoria'),
+                             id=request.POST.get('disciplina') or 0)
+    letivo = request.POST.get('semestre_planejado', '')
+    if not letivo_valido(letivo):
+        return JsonResponse({'erro': 'semestre inválido'}, status=400)
+    item.semestre_planejado = letivo
+    item.save(update_fields=['semestre_planejado'])
+    messages.success(request, f'"{item.nome}" entrou no plano em {letivo}.')
     return redirect(reverse('curso:planejador') + f'#p{item.id}')
 
 

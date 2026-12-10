@@ -66,6 +66,9 @@ function abrir(cartao) {
         `Oferta usada no plano: ${TEXTO_DA_REGRA[d.regra]}.`;
     document.getElementById('dlg-requisitos').textContent =
         d.requisitos ? `Pré-requisitos: ${d.requisitos}` : 'Sem pré-requisitos.';
+    // optativa/transversal: "automático" quer dizer tirar do plano (ela volta a ser uma vaga)
+    form.elements.semestre_planejado.options[0].textContent =
+        d.bloco === 'obrigatoria' ? 'automático' : 'tirar do plano (volta a ser vaga)';
     form.elements.semestre_planejado.value = d.semestre;
     if (form.elements.semestre_planejado.value !== d.semestre) {
         form.elements.semestre_planejado.value = '';  // fixada num semestre que já passou

@@ -124,6 +124,8 @@ class IsolamentoTests(TestCase):
             ('ia:salvar', self.geracao.id, {'texto': 'P: invadi'}),
             ('ia:resumo', self.caderno.id, {'texto': 'aula'}),
         ]
+        self.assertEqual(self.client.post(reverse('curso:escolher_vaga'), {
+            'disciplina': self.disciplina_grade.id, 'semestre_planejado': '2027/1'}).status_code, 404)
         for nome, item_id, dados in acoes:
             argumentos = [item_id, 'questoes'] if nome == 'ia:salvar' else [item_id]
             with self.subTest(acao=nome):

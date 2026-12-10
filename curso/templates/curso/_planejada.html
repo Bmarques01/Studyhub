@@ -4,6 +4,8 @@
     <div class="planejada vaga">
         <span class="celula-nome">{{ d.nome }}</span>
         <span class="celula-info">{{ d.carga_horaria }}h · a escolher</span>
+        {% if d.bloco == 'optativa' %}{% with opcoes=escolhas.optativa %}{% include "curso/_escolher_vaga.html" %}{% endwith %}
+        {% else %}{% with opcoes=escolhas.transversal %}{% include "curso/_escolher_vaga.html" %}{% endwith %}{% endif %}
         {% if d.bloco == 'transversal' %}
             <form method="post" action="{% url 'curso:transversal_intensivo' %}">
                 {% csrf_token %}
@@ -18,6 +20,7 @@
             data-url="{% url 'curso:ajustar_planejada' d.id %}"
             data-nome="{{ d.nome }}"
             data-codigo="{{ d.codigo }}"
+            data-bloco="{{ d.bloco }}"
             data-horas="{{ d.carga_horaria }}"
             data-semestre="{{ d.semestre_planejado }}"
             data-oferta="{{ d.oferta }}"

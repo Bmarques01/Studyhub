@@ -128,13 +128,14 @@ def inicio_do_plano(disciplinas, hoje=None):
     return atual
 
 
-def vagas_que_faltam(grade, disciplinas):
-    """Horas de optativa/transversal ainda sem disciplina, divididas em vagas (80h e 40h)."""
+def vagas_que_faltam(grade, disciplinas, escolhidas=()):
+    """Horas de optativa/transversal ainda sem disciplina, divididas em vagas (80h e 40h).
+    `escolhidas`: optativas/transversais já colocadas no plano (essas horas não viram vaga)."""
     vagas = []
     for bloco, exigido, tamanho, nome in (('optativa', grade.horas_optativas, 80, 'Optativa'),
                                          ('transversal', grade.horas_transversais, 40, 'Transversal')):
         andando = sum(d.carga_horaria for d in disciplinas
-                      if d.bloco == bloco and d.situacao not in PENDENTES)
+                      if d.bloco == bloco and (d.situacao not in PENDENTES or d in escolhidas))
         falta = max(exigido - andando, 0)
         while falta > 0:
             horas = min(tamanho, falta)
@@ -171,10 +172,12 @@ def montar_plano(grade, disciplinas, limite=None, hoje=None):
     def fixada(d):
         return bool(d.semestre_planejado) and ordem_do_letivo(d.semestre_planejado) >= ordem_do_letivo(inicio)
 
-    fixas = [d for d in pendentes if fixada(d)]
+    # Optativas/transversais escolhidas (pela vaga "escolher") entram fixadas no semestre delas
+    escolhidas = [d for d in disciplinas if d.bloco != 'obrigatoria' and d.situacao in PENDENTES and fixada(d)]
+    fixas = [d for d in pendentes if fixada(d)] + escolhidas
     automaticas = sorted((d for d in pendentes if not fixada(d)),
                          key=lambda d: (-altura[d.id], d.semestre or 99, d.codigo))
-    vagas = vagas_que_faltam(grade, disciplinas)
+    vagas = vagas_que_faltam(grade, disciplinas, escolhidas)
     no_intensivo = [v for v in vagas if v.bloco == 'transversal' and grade.transversal_no_intensivo]
     automaticas += [v for v in vagas if v not in no_intensivo]  # vagas por último: preenchem as sobras
 
